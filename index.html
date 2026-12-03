@@ -1626,7 +1626,18 @@ function calcHtml(s){
     <div style="margin:6px 0 2px"><span class="price">${kc(c.prodej)}</span></div>
     <div class="roundnote">zaokrouhleno nahoru o ${kc(c.prodej-c.presne)}${s.excel?" · dnes "+kc(s.excel)+" ("+(c.prodej>=s.excel?"+":"")+kc(c.prodej-s.excel)+")":""}</div>
     <div style="margin-top:9px" class="row"><span class="band">${c.vlastni?"vlastní marže":c.presah?"nad rámec pásem":"pásmo do "+c.strop.toLocaleString("cs-CZ")}</span></div>
-    <div class="kv sep"><span>Skutečná marže</span><b style="color:${c.procenta<8?"var(--bad)":c.procenta<11?"var(--warn)":"var(--ok)"}">${kc(c.marzeReal)} · ${c.procenta.toFixed(1)} %</b></div>`;
+    ${margeRadky(s,c,"Skutečná marže")}`;
+}
+/* Marže z vypočtené ceny a — když je cena držená — i z držené ceny, která jde na e-shop.
+   Držená se počítá stejně jako výpočet: cena bez DPH minus nákup bez DPH (dnešní nákup, §3). */
+function margeRadky(s,c,popis){
+  const barva=p=>p<8?"var(--bad)":p<11?"var(--warn)":"var(--ok)";
+  const radek=(t,m,p,cls)=>`<div class="kv${cls||""}"><span>${t}</span><b style="color:${barva(p)}">${kc(m)} · ${p.toFixed(1)} %</b></div>`;
+  const drz=s&&s.drzena!=null&&s.drzena!==""?Number(s.drzena):null;
+  if(drz==null||!(drz>0))return radek(popis,c.marzeReal,c.procenta," sep");
+  const mD=bezDph(drz)-c.nakupBez, pD=100*mD/bezDph(drz);
+  return radek(popis+" · dle výpočtu ("+kc(c.prodej)+")",c.marzeReal,c.procenta," sep")
+    +radek(popis+" · s držením ("+kc(drz)+")",mD,pD,"");
 }
 function osvezVypocet(t,s){
   const card=t.closest(".card.build"); if(!card)return;
@@ -1696,7 +1707,7 @@ function buildSetCard(s){
         <div style="margin:6px 0 2px"><span class="price">${kc(c.prodej)}</span></div>
         <div class="roundnote">zaokrouhleno nahoru o ${kc(c.prodej-c.presne)}</div>
         <div class="kv sep"><span>Nákup celkem s DPH</span><b>${kc(c.nakup)}</b></div>
-        <div class="kv"><span>Skutečná marže setu</span><b style="color:${c.procenta<8?"var(--bad)":c.procenta<11?"var(--warn)":"var(--ok)"}">${kc(c.marzeReal)} · ${c.procenta.toFixed(1)} %</b></div>
+        ${margeRadky(s,c,"Skutečná marže setu")}
         ${c.zvlast!=null?`<div class="kv sep"><span>Po kusech (PC + doplňky z e-shopu)</span><b>${kc(c.zvlast)}</b></div>
           <div style="font-size:12px;font-weight:700;color:${c.prodej>c.zvlast?"var(--bad)":"var(--ok)"}">${c.prodej>c.zvlast
             ?"Set je dražší než nákup po kusech o "+kc(c.prodej-c.zvlast)+" — sniž marži doplňků"
@@ -2044,7 +2055,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=296;
+const VERZE=297;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
