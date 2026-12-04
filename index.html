@@ -911,6 +911,19 @@ function initNakupy(d){ if(!d.nakupy)d.nakupy=[]; if(!d.odpisy)d.odpisy=[];
     if(z350&&z400&&!z350.zaskok)z350.zaskok=z400.id;
     d.migSpartan1=1;
   }
+  /* v300: příplatek na B550 bez „4x DDR4“ — osazují se i desky se dvěma sloty
+     (Lukáš 4. 12. 2026). Kalkulačka by jinak při dalším importu příplatků vrátila
+     na e-shop starý text. Smazáním z priplatkyOdeslano ho Stáhnout vše pošle
+     znovu, i když se cena nezměnila. Staré objednávky páruje STARE_PRIPLATKY. */
+  if(!d.migB550txt&&Array.isArray(d.priplatky)){
+    const nB=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
+    for(const pr of d.priplatky){
+      if(!pr||nB(pr.eshop)!=="za b550 (2x m2, pcie 4 0, 4x ddr4)")continue;
+      pr.eshop="za B550 (2x M2, PCIe 4.0)";
+      if(d.priplatkyOdeslano)delete d.priplatkyOdeslano[pr.id];
+    }
+    d.migB550txt=1;
+  }
   if(!Array.isArray(d.pripravene))d.pripravene=[];             // předem postavené počítače
   if(!Array.isArray(d.jednorazove))d.jednorazove=[];           // kódy, které se nikdy neodečítají
   /* Deska s integrovanou WiFi, kterou se osadí místo desky a modulu, když si zákazník
@@ -2055,7 +2068,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=299;
+const VERZE=300;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3433,6 +3446,14 @@ const STARE_PRIPLATKY={
      se podle textu rozhodnout nedá — ale oba mají stejnou cílovou desku a původní
      se bere ze sestavy, takže na rozpadu ani na marži to nic nemění. */
   "za b550 tuf gaming atx":"z A520 na B550 TUF ATX",
+  /* Text s „4x DDR4“ platil do v299. Lukáš ho 1. 12. 2026 na e-shopu zkrátil,
+     protože se osazují i desky se dvěma sloty (v300 přejmenovalo pole eshop).
+     Starší objednávky ho nesou dál. Klíče jsou po normalizaci — tečka v „4.0“
+     se mění na mezeru. */
+  "za b550 (2x m2, pcie 4 0, 4x ddr4)":"z A520 na B550",
+  /* Zkrácený text bez „4x DDR4“ (objednávka 20261554 z 1. 12.). Od v300 ho
+     nese přímo pole eshop; tady jen pro případ, že by se text v datech změnil. */
+  "za b550 (2x m2, pcie 4 0)":"z A520 na B550",
 };
 function najdiPriplatek(txt){
   const n=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
