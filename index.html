@@ -2055,7 +2055,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=298;
+const VERZE=299;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2312,6 +2312,22 @@ function prevezZExterniho(id){
 const GIST_TOKEN_KEY="bestcomp-gh-token-gist";
 const gistToken=()=>{try{return localStorage.getItem(GIST_TOKEN_KEY)||""}catch(e){return ""}};
 const gistNastav=t=>{try{t?localStorage.setItem(GIST_TOKEN_KEY,t):localStorage.removeItem(GIST_TOKEN_KEY)}catch(e){}};
+/* Modely dílu do ceníku (v299): živě z nákupů podle aktuálního ks, ne z uloženého
+   textu k.modely — ten vznikl při posledním naskladnění a odpisy ho neměnily,
+   takže součet kusů přestal sedět se skladem. Nejstarší nákupy odpadají první
+   (modelyZNakupu), stejný model z více nákupů se sloučí do jednoho řádku „N× model",
+   model bez skladu v seznamu není a díl s nulovým skladem má prázdné modely.
+   Řádek bez názvu (kusy bez nákupního záznamu) se vynechá. Když se z nákupů nedá
+   odvodit žádný model, zůstane jen ruční poznámka bez počtů (a bez cen). */
+function modelyProCenik(k){
+  if(k.neomezene)return (k.modely||"").replace(/\s*\([^)]*K[čc][^)]*\)/g,"").trim();
+  if((Number(k.ks)||0)<=0)return "";
+  const m=new Map();
+  for(const x of modelyZNakupu(k.id))if(x.popis)m.set(x.popis,(m.get(x.popis)||0)+x.ks);
+  if(m.size)return [...m].map(([p,q])=>q+"× "+p).join("\n");
+  const skr=skryteModely(k);
+  return (k.modely||"").split("\n").map(x=>cistyModel(x)).filter(x=>x&&!skr.includes(x)).join("\n");
+}
 function sestavCenik(){
   const komp=[];
   for(const[kat,arr]of Object.entries(D.komponenty))for(const k of arr){
@@ -2322,7 +2338,7 @@ function sestavCenik(){
       cena:Math.round(cena(k)),
       ks:k.neomezene?null:(Number(k.ks)||0),ksExt:Number(k.ksExt)||0,
       neomezene:!!k.neomezene,socket:k.socket||"",
-      modely:(k.modely||"").replace(/\s*\([^)]*K[čc][^)]*\)/g,"").trim()});
+      modely:modelyProCenik(k)});
   }
   /* Sestavy s cenou, kterou má základní varianta na e-shopu — ne s přepočtem,
      zákazníkovi se musí říct přesně to, co u produktu reálně zaplatí. */
