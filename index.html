@@ -1000,6 +1000,8 @@ function initMapa(d){
     if(n.ext===undefined)n.ext=false;          // dodávka jde rovnou do externího skladu
     if(n.fakt===undefined)n.fakt=null;         // kolik kusů už dodavatel vyfakturoval
     if(n.faktCislo===undefined)n.faktCislo=""; }
+  /* Cesty kategorií přejmenovaných na e-shopu (#218) — při každém načtení, ne jednorázově. */
+  for(const s of d.sestavy)if(Array.isArray(s.kategorie))s.kategorie=s.kategorie.map(novaCestaKat);
   for(const p of d.priplatky){ if(p.param===undefined)p.param=null; if(p.eshop===undefined)p.eshop=''; }
   return d;}
 function initSkrine(d){
@@ -1302,14 +1304,16 @@ function chlazeniLepsi(s,p){
   const zakl=zid?najdiKomp(zid):null;
   return urovenChl(cil.nazev)>urovenChl(zakl?zakl.nazev:"");
 }
-/* Názvy přesně podle e-shopu (od 21. 9. 2026 přejmenované z "LEVEL x - DO" na "Level x - do").
-   Porovnání je ale na velikost písmen a mezery necitlivé, takže projdou oba zápisy. */
-const LEVELY=[[10000,"Herní počítače > Herní počítače Level 1 - do 10000 Kč"],
- [20000,"Herní počítače > Herní počítače Level 2 – do 20 000 Kč"],
- [30000,"Herní počítače > Herní počítače Level 3 - do 30000 Kč"],
- [40000,"Herní počítače > Herní počítače Level 4 - do 40000 Kč"],
- [50000,"Herní počítače > Herní počítače Level 5 - do 50000 Kč"],
- [1e9,"Herní počítače > Herní počítače Level 6 - HIGH-END PC"]];
+/* Názvy ZNAK PO ZNAKU podle e-shopu — cestu, kterou Shoptet při importu nenajde,
+   založí jako novou kategorii (issue #218, 7. 12. 2026: kořen se 6. 12. přejmenoval
+   a import sestavy 449 založil čtyři duplicity). Level 2 má na e-shopu dlouhou
+   pomlčku a 20000 bez mezery, ostatní krátkou. Ověřeno proti Shoptetu 7. 12. 2026. */
+const LEVELY=[[10000,"Herní počítače a herní PC z Plzně > Herní počítače Level 1 - do 10000 Kč"],
+ [20000,"Herní počítače a herní PC z Plzně > Herní počítače Level 2 – do 20000 Kč"],
+ [30000,"Herní počítače a herní PC z Plzně > Herní počítače Level 3 - do 30000 Kč"],
+ [40000,"Herní počítače a herní PC z Plzně > Herní počítače Level 4 - do 40000 Kč"],
+ [50000,"Herní počítače a herní PC z Plzně > Herní počítače Level 5 - do 50000 Kč"],
+ [1e9,"Herní počítače a herní PC z Plzně > Herní počítače Level 6 - HIGH-END PC"]];
 const jeLevel=v=>/Herní počítače (LEVEL|Level)/.test(String(v||""));
 /* Shoptet rozlišuje zařazení do nadřazené kategorie počtem šipek:
    "A > B" je v nadřazené, "A >> B" není. Při porovnávání levelů na tom nezáleží,
@@ -1329,7 +1333,48 @@ const vymenLevel=(kats,novy)=>{const out=[];let byl=false;
   return out};
 const sePodleVzoru=(novy,vzor)=>/>>/.test(String(vzor||""))
   ? String(novy).replace(/\s*>\s*/g," >> ") : novy;
-function opravLevely(txt){
+/* Kategorie přejmenované na e-shopu: [stará cesta, nová cesta]. Uplatní se při každém
+   načtení dat i exportu produktů, i na podkategorie. Šipky (> / >>) zůstávají — ">>"
+   znamená, že produkt není v nadřazené kategorii (kancelářská PC 636, 639, 642). */
+function novaCestaKat(v){
+  const PREJMENOVANE=[["Herní počítače","Herní počítače a herní PC z Plzně"]];
+  let s=String(v||"").trim();
+  for(const[st,no]of PREJMENOVANE)
+    if(s===st||(s.startsWith(st)&&/^\s*>/.test(s.slice(st.length))))s=no+s.slice(st.length);
+  return s;
+}
+/* Strom kategorií, které na e-shopu opravdu jsou — ze sloupců categoryText v exportu
+   produktů, včetně nadřazených. Bere se syrový text z exportu, bez přejmenování:
+   starý export tak neprojde jako čerstvý. kdy = čas souboru, ne čas načtení. */
+function stromZExportu(rd,KATS,casSouboru){
+  const c=new Set();
+  for(const r of rd)for(const k of KATS){
+    const d=bezSipek(r[k]).split(" > ").filter(Boolean);
+    for(let i=1;i<=d.length;i++)c.add(d.slice(0,i).join(" > "));
+  }
+  return {kdy:new Date(Math.min(Date.now(),Number(casSouboru)||Date.now())).toISOString(),cesty:[...c].sort()};
+}
+/* Vrátí důvod, proč se seznam kategorií nesmí poslat, nebo null. Level bez jediného
+   produktu v exportu není, proto u levelů z LEVELY stačí, že existuje jejich kořen. */
+const STROM_MAX_HODIN=24;
+function chybaStromu(strom){
+  if(!strom||!(strom.cesty||[]).length)return "kalkulačka nemá načtený seznam kategorií z e-shopu";
+  if(Date.now()-new Date(strom.kdy).getTime()>STROM_MAX_HODIN*3600e3)
+    return "export produktů je z "+new Date(strom.kdy).toLocaleString("cs-CZ",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+", starší než "+STROM_MAX_HODIN+" hodin";
+  return null;
+}
+function chybaKategorii(kats,strom=D.stromEshopu){
+  const ch=chybaStromu(strom); if(ch)return ch;
+  const zna=new Set(strom.cesty);
+  const nezname=(kats||[]).map(bezSipek).filter(k=>k&&!zna.has(k)
+    &&!(LEVELY.some(([,l])=>l===k)&&zna.has(k.split(" > ")[0])));
+  return nezname.length?"kategorie v Shoptetu neexistuje, import by založil novou: "+nezname.join(" · "):null;
+}
+const KAT_RADA="Stáhni ze Shoptetu čerstvý export produktů, dej Načíst ↑ z e-shopu do kalkulačky a export zopakuj. Když to nepomůže, kategorie se na e-shopu přejmenovala a musí se opravit v kalkulačce.";
+function hlasKatStop(stop){
+  if(stop.length)alert("Kategorie se NEPOSLALY u:\n\n"+stop.map(x=>x.nazev+" — "+x.duvod).join("\n")+"\n\n"+KAT_RADA);
+}
+function opravLevely(txt,cas){
   const rd=csvRozdel(txt);
   if(!rd.length){toast("Soubor se nepodařilo přečíst");return}
   const KAT=Object.keys(rd[0]).filter(k=>/^categoryText\d*$/.test(k));
@@ -1338,7 +1383,7 @@ function opravLevely(txt){
   for(const r of rd){
     const kod=String(r.code||"").trim(); if(!kod)continue;
     const p=Number(String(r.price||"").replace(/\s/g,"").replace(",",".")); if(!isFinite(p)||!p)continue;
-    const kats=KAT.map(k=>String(r[k]||"").trim()).filter(Boolean);
+    const kats=KAT.map(k=>novaCestaKat(r[k])).filter(Boolean);
     if(!kats.some(jeLevel))continue;
     const b=kod.split("/")[0];
     if(!prod[b]||p<prod[b].p)prod[b]={kod,p,kats,pc:String(r.pairCode||"").trim()};
@@ -1352,7 +1397,7 @@ function opravLevely(txt){
     zm.push({...x,base:b,stary:x.kats.filter(jeLevel).join(" + "),novy,nove:vymenLevel(x.kats,novy),KAT});
   }
   if(!zm.length){toast("Všechny levely sedí");return}
-  lvlCache={zm,KAT};
+  lvlCache={zm,KAT,strom:stromZExportu(rd,KAT,cas)};
   $("#mTitle").textContent="Oprava cenových levelů";
   $("#mBody").innerHTML=`<p class="hint" style="margin:0 0 10px">Level se určuje podle ceny hlavní varianty. Ostatní kategorie zůstanou beze změny.</p>
     <div class="tbl"><table><thead><tr><th>Produkt</th><th class="r">Cena</th><th>Z</th><th>Do</th></tr></thead><tbody>
@@ -1365,7 +1410,7 @@ function opravLevely(txt){
       <button class="btn btn-sm btn-primary" id="lvlOk">Stáhnout import</button></div>`;
   modalKomp=null; $("#modal").hidden=false;
 }
-function nactiCenyZEshopu(txt){
+function nactiCenyZEshopu(txt,cas){
   const rd=csvRozdel(txt);
   if(!rd.length){toast("Soubor se nepodařilo přečíst");return}
   const mapa={};
@@ -1379,7 +1424,7 @@ function nactiCenyZEshopu(txt){
     if(kod&&c&&isFinite(Number(c))&&Number(c)>0)mapa[kod]=Number(c);
     const pc=String(r.pairCode??"").trim();
     if(kod&&pc)pary[kod]=pc;
-    if(kod&&KATS.length){const l=KATS.map(k=>String(r[k]||"").trim()).filter(Boolean);
+    if(kod&&KATS.length){const l=KATS.map(k=>novaCestaKat(r[k])).filter(Boolean);
       if(l.length)kats[kod]=l;}
   }
   /* Ceny přeprodávaného zboží a monitorů na e-shopu — kvůli srovnání setu
@@ -1403,6 +1448,7 @@ function nactiCenyZEshopu(txt){
     n++;
   }
   if(!n){toast("V souboru nejsou kódy, které bych poznal");return}
+  if(KATS.length)D.stromEshopu=stromZExportu(rd,KATS,cas);
   renderSest();persist();
   const bezK=D.sestavy.filter(s=>(s.kod||"").trim()&&!s.kategorie).length;
   toast(n+" sestav načteno"+(zm.length?", "+zm.length+" cen změněno":", ceny beze změny")
@@ -2079,7 +2125,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=301;
+const VERZE=302;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2740,7 +2786,8 @@ function zobrazExportVse(){
     ${lvl.length?`<ul style="margin:0;padding-left:18px;font-size:12.5px">
       ${lvl.map(x=>{const L=(x.s.kategorie||[]).filter(jeLevel), st=L[0];
         /* Zobrazíme level v tom tvaru, v jakém odejde do souboru. */
-        return `<li><strong>${esc(x.s.nazev)}</strong> — ${esc(L.length?L.join(" + "):"bez levelu")} → <strong>${esc(st?sePodleVzoru(novyLevel(x.nova),st):novyLevel(x.nova))}</strong></li>`}).join("")}</ul>
+        return `<li><strong>${esc(x.s.nazev)}</strong> — ${esc(L.length?L.join(" + "):"bez levelu")} → <strong>${esc(st?sePodleVzoru(novyLevel(x.nova),st):novyLevel(x.nova))}</strong>${(ch=>ch?`<br><span style="color:var(--bad);font-weight:600">neodešle se: ${esc(ch)}</span>`:"")(chybaKategorii(vymenLevel(x.s.kategorie,novyLevel(x.nova))))}</li>`}).join("")}</ul>
+      ${lvl.some(x=>chybaKategorii(vymenLevel(x.s.kategorie,novyLevel(x.nova))))?`<p style="margin:6px 0 0;font-size:12.5px;color:var(--bad)">${esc(KAT_RADA)}</p>`:""}
       <p class="hint" style="margin:6px 0 0">Kategorie jdou vždy zvlášť od cen — prázdný sloupec s kategorií je pro Shoptet pokyn ke smazání.</p>`
       :`<p style="margin:0;font-size:12.5px;color:var(--ok);font-weight:600">Žádná sestava nemění cenový level.</p>`}
     <div class="row" style="gap:10px;margin-top:14px;align-items:center;justify-content:flex-end">
@@ -6785,6 +6832,12 @@ function exportSestavy(id){
       katHlaska="level "+novyLvl.split(">").pop().trim()+" beze změny, kategorie netřeba";
     }else{
       const seznam=vymenLevel(s.kategorie,novyLvl);
+      const chK=chybaKategorii(seznam);
+      if(chK){
+        hlasKatStop([{nazev:s.nazev||zaklad,duvod:chK}]);
+        toast(`${kody.length} variant · ceny${poc?" + příplatky":""}  ·  kategorie se neposlaly`);
+        return;
+      }
       const cols=seznam.map((_,i)=>i===0?"categoryText":"categoryText"+(i+1));
       const rk=[["code","pairCode",...cols]];
       for(const kod of kody)rk.push([kod,pairProKod(kod,s),...seznam]);
@@ -7660,7 +7713,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   if(g)g.addEventListener("change",()=>{
     const x=g.files[0]; if(!x)return;
     const rd=new FileReader();
-    rd.onload=()=>{opravLevely(rd.result); g.value=""};
+    rd.onload=()=>{opravLevely(rd.result,x.lastModified); g.value=""};
     rd.readAsText(x,"utf-8");
   });
 });
@@ -7669,7 +7722,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   if(f)f.addEventListener("change",()=>{
     const x=f.files[0]; if(!x)return;
     const rd=new FileReader();
-    rd.onload=()=>{nactiCenyZEshopu(rd.result); f.value=""};
+    rd.onload=()=>{nactiCenyZEshopu(rd.result,x.lastModified); f.value=""};
     rd.readAsText(x,"utf-8");
   });
   const u=$("#urlFile");
@@ -8053,12 +8106,14 @@ document.addEventListener("click",e=>{
     if(!vyb.length){cenyCache=null;$("#modal").hidden=true;renderSest();persist();
       toast("Nic nezaškrtnuto, ceny drží");return}
     const rows=[["code","pairCode","price"]];
-    const rowsK=[]; let lvl=0, KATmax=0;
+    const rowsK=[], stopK=[]; let lvl=0, KATmax=0;
     for(const x of vyb){
       const V=varianty(x.s);
       const novyLvl=LEVELY.find(([lim])=>x.nova<=lim)[1];
       const staryLvl=(x.s.kategorie||[]).find(jeLevel);
-      const zmenaLvl=!!staryLvl&&!levelSedi(x.s.kategorie,novyLvl);
+      let zmenaLvl=!!staryLvl&&!levelSedi(x.s.kategorie,novyLvl);
+      const chK=zmenaLvl?chybaKategorii(vymenLevel(x.s.kategorie,novyLvl)):null;
+      if(chK){stopK.push({nazev:x.s.nazev,duvod:chK}); zmenaLvl=false}
       /* U držené sestavy posuneme všechny varianty o stejný rozdíl, ať si drží
          odstupy mezi skříněmi. */
       const posun=x.vypocet!=null?(x.nova-x.vypocet):0;
@@ -8097,6 +8152,7 @@ document.addEventListener("click",e=>{
     cenyCache=null;$("#modal").hidden=true;renderSest();persist();
     toast(`${rows.length-1} variant`+(lvl?` · ${lvl} mění level, kategorie zvlášť`:"")
       +(rowsB.length?` · běžná cena pro ${rowsB.length} variant zvlášť`:"")+(drz.length?` · ${drz.length} drží cenu`:""));
+    hlasKatStop(stopK);
     return}
   if(t.id==="expVse"){zobrazExportVse();return}
   if(t.id==="exVseZrus"){exVseCache=null;$("#modal").hidden=true;return}
@@ -8108,10 +8164,14 @@ document.addEventListener("click",e=>{
     L.forEach((x,i)=>{const ch=$(`[data-ex="${i}"]`); (ch&&ch.checked?vyb:drz).push(x)});
     /* Odškrtnutá sestava si drží cenu, kterou na e-shopu má. */
     for(const x of drz)if(x.stara!==null)x.s.drzena=x.stara;
-    const rows=[["code","pairCode","price"]], rowsK=[]; let KATmax=0,lvl=0,sest=0;
+    const rows=[["code","pairCode","price"]], rowsK=[], stopK=[]; let KATmax=0,lvl=0,sest=0;
     const hotove=new Set();
     for(const x of vyb){
-      const V=varianty(x.s), zmenaLvl=meniLevel(x.s,x.nova); let novaKat=null;
+      const V=varianty(x.s); let zmenaLvl=meniLevel(x.s,x.nova), novaKat=null;
+      /* Neznámá cesta se neposílá. Zařazení zůstane nesrovnané, takže se sestava
+         po načtení čerstvého exportu nabídne znovu. */
+      const chK=zmenaLvl?chybaKategorii(vymenLevel(x.s.kategorie,novyLevel(x.nova))):null;
+      if(chK){stopK.push({nazev:x.s.nazev,duvod:chK}); zmenaLvl=false}
       /* Držená sestava posune všechny varianty o stejný rozdíl, ať si drží
          odstupy mezi skříněmi. */
       const posun=x.vypocet!=null?(x.nova-x.vypocet):0;
@@ -8181,6 +8241,8 @@ document.addEventListener("click",e=>{
     $("#mBody").innerHTML=kroky.length?`
       <ol style="font-size:13px;line-height:1.7;margin:0 0 10px;padding-left:20px">
         ${kroky.map(x=>`<li>${x}</li>`).join("")}</ol>
+      ${stopK.length?`<div style="margin:0 0 10px;padding:9px 11px;background:#FDE7E4;border-radius:6px;font-size:12.5px">
+        <strong>Kategorie se neposlaly u:</strong><ul style="margin:4px 0;padding-left:18px">${stopK.map(y=>`<li>${esc(y.nazev)} — ${esc(y.duvod)}</li>`).join("")}</ul>${esc(KAT_RADA)}</div>`:""}
       <p class="hint" style="margin:0 0 4px">Import ve Shoptetu jen přepisuje, co je v souboru. Produkty, které v něm nejsou, zůstanou nedotčené.</p>
       ${sest?`<p class="hint" style="margin:0">${sest===1?"1 sestava je zapsaná jako nahraná na e-shop":sest+" sestav je zapsaných jako nahrané na e-shop"}${drz.length?`, ${drz.length} ${drz.length===1?"drží":"jich drží"} cenu`:""}.</p>`:""}
       <div class="row" style="gap:8px;margin-top:12px;justify-content:flex-end">
@@ -8452,7 +8514,10 @@ document.addEventListener("click",e=>{
   if(t.id==="urlZrus"){urlCache=null;$("#modal").hidden=true;return}
   if(t.id==="lvlZrus"){$("#modal").hidden=true;lvlCache=null}
   if(t.id==="lvlOk"&&lvlCache){
-    const{zm,KAT}=lvlCache;
+    const{zm:vsechny,KAT,strom}=lvlCache, stop=[], zm=[];
+    for(const z of vsechny){const ch=chybaKategorii(z.nove,strom); if(ch)stop.push({nazev:z.kod,duvod:ch}); else zm.push(z)}
+    hlasKatStop(stop);
+    if(!zm.length){$("#modal").hidden=true; lvlCache=null; return}
     const rows=[["code","pairCode",...KAT]];
     for(const z of zm)rows.push([z.kod,z.pc,...KAT.map((_,i)=>z.nove[i]||"")]);
     dl(`shoptet-levely-${dnes()}-${rows.length-1}produktu.csv`,csv(rows),"text/csv");
@@ -8463,7 +8528,7 @@ document.addEventListener("click",e=>{
     if(!maKat&&!confirm("Kalkulačka nemá kategorie z e-shopu, takže cenové levely se neopraví.\n\nDoporučuju nejdřív načíst export produktů tlačítkem Načíst z e-shopu do kalkulačky.\n\nPokračovat jen s cenami?"))return;
     /* ceny a kategorie do dvou souborů — společný soubor by u sestav
        s méně kategoriemi posílal prázdné sloupce a mohl je na e-shopu smazat */
-    const rows=[["code","pairCode","price"]]; const rowsK=[]; let n=0, lv=0; let KATmaxZmen=0;
+    const rows=[["code","pairCode","price"]]; const rowsK=[], stopK=[]; let n=0, lv=0; let KATmaxZmen=0;
     const drzene=[]; let zapsano=0;
     for(const s of D.sestavy){
       const kody=(s.kod||"").split(",").map(x=>x.trim()).filter(Boolean);
@@ -8480,8 +8545,10 @@ document.addEventListener("click",e=>{
           const novyLvl=LEVELY.find(([lim])=>cenaHl<=lim)[1];
           const staryLvl=s.kategorie.find(jeLevel);
           zmenaLevelu=!!staryLvl&&!levelSedi(s.kategorie,novyLvl);
-          if(zmenaLevelu)lv++;
           kat=vymenLevel(s.kategorie,novyLvl);
+          const chK=zmenaLevelu?chybaKategorii(kat):null;
+          if(chK){zmenaLevelu=false; if(!stopK.some(y=>y.s===s))stopK.push({s,nazev:s.nazev,duvod:chK})}
+          if(zmenaLevelu)lv++;
         }
         rows.push([kod,pairProKod(kod,s),String(cenaK)]); n++;
         if(zaklCena===null||cenaK<zaklCena)zaklCena=cenaK;
@@ -8501,6 +8568,7 @@ document.addEventListener("click",e=>{
         csv([["code","pairCode",...cols],...rowsK.map(r=>[r[0],r[1],...cols.map((_,i)=>r[2+i]||"")])]),"text/csv");
     }
     if(zapsano){renderSest();persist()}
+    hlasKatStop(stopK);
     toast(n+" variant v cenách"+(rowsK.length?"  ·  "+rowsK.length+" variant mění level, kategorie zvlášť":"  ·  levely beze změny")
       +(drzene.length?"  ·  "+drzene.length+" sestav vynecháno":"")
       +(zapsano?"  ·  "+zapsano+" sestav zapsáno jako nahrané na e-shop":""));
