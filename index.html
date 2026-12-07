@@ -924,6 +924,17 @@ function initNakupy(d){ if(!d.nakupy)d.nakupy=[]; if(!d.odpisy)d.odpisy=[];
     }
     d.migB550txt=1;
   }
+  /* v301: totéž u B650 — „4x DDR5“ pryč, osazují se i desky se dvěma sloty
+     (Lukáš 7. 12. 2026). Staré objednávky páruje STARE_PRIPLATKY. */
+  if(!d.migB650txt&&Array.isArray(d.priplatky)){
+    const nB=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
+    for(const pr of d.priplatky){
+      if(!pr||nB(pr.eshop)!=="za b650 (2x m2, 4x ddr5)")continue;
+      pr.eshop="za B650 (2x M2)";
+      if(d.priplatkyOdeslano)delete d.priplatkyOdeslano[pr.id];
+    }
+    d.migB650txt=1;
+  }
   if(!Array.isArray(d.pripravene))d.pripravene=[];             // předem postavené počítače
   if(!Array.isArray(d.jednorazove))d.jednorazove=[];           // kódy, které se nikdy neodečítají
   /* Deska s integrovanou WiFi, kterou se osadí místo desky a modulu, když si zákazník
@@ -2068,7 +2079,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=300;
+const VERZE=301;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3454,6 +3465,9 @@ const STARE_PRIPLATKY={
   /* Zkrácený text bez „4x DDR4“ (objednávka 20261554 z 1. 12.). Od v300 ho
      nese přímo pole eshop; tady jen pro případ, že by se text v datech změnil. */
   "za b550 (2x m2, pcie 4 0)":"z A520 na B550",
+  /* Totéž u B650: text s „4x DDR5“ platil do v300, v301 ho zkrátilo (pole eshop). */
+  "za b650 (2x m2, 4x ddr5)":"z A620 na B650",
+  "za b650 (2x m2)":"z A620 na B650",
 };
 function najdiPriplatek(txt){
   const n=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
