@@ -1205,36 +1205,30 @@ function pcSetu(s){
   if(v)return {b,cena:v.cenaProdej,nakup:v.nak,skrin:v.k};
   const c=spocti(b); return {b,cena:c.prodej,nakup:c.nakup,skrin:najdiKomp((b.vyber||{})["Skříň"])};
 }
-/* Cena setu = cena PC + nákup doplňků + marže doplňků, zaokrouhleno nahoru na 400/900.
-   Marže doplňků je výchozí 0: monitory a periferie se na e-shopu prodávají těsně
-   nad nákupem, takže s marží podle pásem příplatků vycházely 4 z 5 setů dražší
-   než PC a doplňky koupené zvlášť (4. 11. 2026, S619 o 910 Kč). Vydělává se na PC
-   a na zaokrouhlení; vlastní marže doplňků jde nastavit u každého setu.
-   Jedno pásmo z celkové ceny by marži PC posunulo jen proto, že přibyl monitor. */
+/* Cena setu = cena PC + ceny doplňků na e-shopu, bez zaokrouhlení (v303, Lukáš
+   8. 12. 2026): na monitoru a periferiích má být v setu stejná marže jako při
+   samostatném prodeji. Set proto stojí přesně tolik co nákup po kusech.
+   Do v302 byla marže doplňků 0 a cena se zaokrouhlovala na 400/900.
+   Vlastní marže doplňků (pole u setu) platí dál: nákup + marže, nahoru na 400/900.
+   Stejně se počítá set, u jehož doplňku cena z e-shopu chybí — s marží 0,
+   karta na to upozorní. */
 function spoctiSet(s){
   zajistiSet(s);
   const pc=pcSetu(s);
   const dopl=(s.set.doplnky||[]).map(najdiKomp).filter(Boolean);
   const nakD=dopl.reduce((a,k)=>a+cena(k),0), nakDBez=bezDph(nakD);
   const vlastniD=s.set.marze!=null&&s.set.marze!=="";
-  const marzeD=vlastniD?Number(s.set.marze):0;
   const cenaPC=pc?pc.cena:0, nakPC=pc?pc.nakup:0;
-  const presne=cenaPC+sDph(nakDBez+marzeD);
   /* Kolik by zákazník zaplatil po kusech: PC podle kalkulačky, doplňky podle e-shopu.
      Ceny doplňků z e-shopu se berou z exportu produktů (Načíst ↑ z e-shopu). */
   const znamE=dopl.length&&dopl.every(k=>Number(k.cenaEshop)>0);
   const zvlast=znamE?cenaPC+dopl.reduce((a,k)=>a+Number(k.cenaEshop),0):null;
-  /* Set nesmí být dražší než nákup po kusech (v274). Doplňky jsou na e-shopu těsně
-     nad nákupem, takže zaokrouhlení nahoru na 400/900 umí set přetáhnout — S619
-     s 24" monitorem vyšel 30 400 proti 30 390 po kusech. Pak se bere nejbližší
-     cena s koncovkou 400/900 pod cenou po kusech. Vlastní marže doplňků to obchází. */
-  let prodej=zaokrouhli(presne), podKusy=false;
-  if(zvlast!=null&&!vlastniD&&prodej>=zvlast){
-    const dolu=Math.floor((zvlast-1-400)/500)*500+400;
-    if(dolu>cenaPC){prodej=dolu;podKusy=true}
-  }
+  const jakoZvlast=!vlastniD&&zvlast!=null;
+  const marzeD=vlastniD?Number(s.set.marze):jakoZvlast?bezDph(zvlast-cenaPC)-nakDBez:0;
+  const presne=jakoZvlast?zvlast:cenaPC+sDph(nakDBez+marzeD);
+  const prodej=jakoZvlast?zvlast:zaokrouhli(presne);
   const nakup=nakPC+nakD, nakupBez=bezDph(nakup), marzeReal=bezDph(prodej)-nakupBez;
-  return {set:true,chyba:pc?null:"chybí základní sestava",pc,dopl,cenaPC,nakPC,nakD,nakDBez,marzeD,vlastniD,zvlast,podKusy,
+  return {set:true,chyba:pc?null:"chybí základní sestava",pc,dopl,cenaPC,nakPC,nakD,nakDBez,marzeD,vlastniD,zvlast,jakoZvlast,
     vlastni:false,polozky:[],prace:0,nakup,nakupBez,marze:marzeReal,marzeReal,strop:null,presah:false,
     presne,prodej,procenta:prodej?100*marzeReal/bezDph(prodej):0};
 }
@@ -1766,23 +1760,23 @@ function buildSetCard(s){
           <select data-setd="${s.id}" data-seti="${i}"><option value="">${id?"— odebrat —":"— přidat —"}</option>${optKomp(id)}</select>
           <span class="num r muted" style="text-align:right">${id&&najdiKomp(id)?Math.round(cena(najdiKomp(id))).toLocaleString("cs-CZ"):""}</span></div>`).join("")}
         <div class="slot" style="margin-top:4px"><span class="rail" style="--k:var(--signal)"></span><label>Marže doplňků</label>
-          <input type="number" data-setm="${s.id}" value="${c.vlastniD?s.set.marze:""}" step="100" placeholder="0">
-          <span class="muted" style="font-size:11px">${c.vlastniD?"vlast.":"bez marže"}</span></div>
+          <input type="number" data-setm="${s.id}" value="${c.vlastniD?s.set.marze:""}" step="100" placeholder="${Math.round(c.marzeD)}">
+          <span class="muted" style="font-size:11px">${c.vlastniD?"vlast.":c.jakoZvlast?"e-shop":"bez marže"}</span></div>
       </div>
       <div class="calc">${c.chyba?`<div class="muted">Vyber základní sestavu.</div>`:`
         <div class="kv"><span>PC (${esc(c.pc.skrin?c.pc.skrin.nazev:"")})</span><b>${kc(c.cenaPC)}</b></div>
         <div class="kv"><span>Doplňky — nákup s DPH</span><b>${kc(c.nakD)}</b></div>
-        <div class="kv"><span>Marže doplňků ${c.vlastniD?"(vlastní)":"(výchozí 0)"}</span><b>${kc(c.marzeD)}</b></div>
-        <div class="kv sep"><span>Před zaokrouhlením</span><b class="muted">${kc(c.presne)}</b></div>
+        <div class="kv"><span>Marže doplňků bez DPH ${c.vlastniD?"(vlastní)":c.jakoZvlast?"(jako zvlášť)":"(chybí cena z e-shopu)"}</span><b>${kc(c.marzeD)}</b></div>
+        ${c.jakoZvlast?"":`<div class="kv sep"><span>Před zaokrouhlením</span><b class="muted">${kc(c.presne)}</b></div>`}
         <div style="margin:6px 0 2px"><span class="price">${kc(c.prodej)}</span></div>
-        <div class="roundnote">zaokrouhleno nahoru o ${kc(c.prodej-c.presne)}</div>
+        <div class="roundnote">${c.jakoZvlast?"PC + doplňky za ceny z e-shopu, bez zaokrouhlení":"zaokrouhleno nahoru o "+kc(c.prodej-c.presne)}</div>
         <div class="kv sep"><span>Nákup celkem s DPH</span><b>${kc(c.nakup)}</b></div>
         ${margeRadky(s,c,"Marže setu při dnešních cenách dílů")}
         ${c.zvlast!=null?`<div class="kv sep"><span>Po kusech (PC + doplňky z e-shopu)</span><b>${kc(c.zvlast)}</b></div>
           <div style="font-size:12px;font-weight:700;color:${c.prodej>c.zvlast?"var(--bad)":"var(--ok)"}">${c.prodej>c.zvlast
             ?"Set je dražší než nákup po kusech o "+kc(c.prodej-c.zvlast)+" — sniž marži doplňků"
-            :"Set je levnější o "+kc(c.zvlast-c.prodej)+(c.podKusy?" — cena srovnaná pod nákup po kusech (výpočet dával "+kc(zaokrouhli(c.presne))+")":"")}</div>`
-          :`<div class="muted" style="font-size:11.5px;margin-top:6px">Ceny doplňků na e-shopu nejsou načtené — po exportu produktů se ukáže srovnání s nákupem po kusech.</div>`}`}
+            :c.prodej===c.zvlast?"Set stojí stejně jako nákup po kusech":"Set je levnější o "+kc(c.zvlast-c.prodej)}</div>`
+          :`<div style="font-size:12px;font-weight:700;margin-top:6px;color:var(--bad)">U doplňku chybí cena z e-shopu${c.vlastniD?"":" — set se počítá bez marže na doplňcích"}. Doplň kód e-shopu u komponenty a dej Načíst ↑ z e-shopu.</div>`}`}
       </div>
     </div>
     ${P.length?`<div class="vars"><div style="padding:7px 12px 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);font-weight:700">
@@ -2125,7 +2119,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=302;
+const VERZE=303;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
