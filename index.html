@@ -1197,13 +1197,37 @@ function zajistiSet(s){
     get(){const b=zakladSetu(s); return {...((b&&b.vyp)||{})}}});
   return s;
 }
-/* Cena PC v setu je přesně cena téže varianty samostatného počítače. */
+/* O kolik držená cena posouvá sestavu proti výpočtu (0 = nedrží se). Měří se proti
+   stejné základní variantě jako ve zmenyCen a platí pro všechny skříně sestavy. */
+function posunDrzeni(b){
+  if(!b||b.set||!(Number(b.drzena)>0))return 0;
+  const V=varianty(b); if(!V.length)return Number(b.drzena)-spocti(b).prodej;
+  const kody=(b.kod||"").split(",").map(x=>x.trim()).filter(Boolean);
+  const P=kody.map(k=>variantaProKod(b,V,k)).filter(Boolean);
+  return Number(b.drzena)-Math.min(...(P.length?P:V).map(v=>v.cenaProdej));
+}
+/* Držení se může změnit až při potvrzení exportu (odškrtnutá sestava si drží cenu
+   z e-shopu). Ceny setů v připraveném seznamu se proto po něm spočítají znovu. */
+function srovnejSety(L){
+  for(const x of L)if(x.s.set){
+    x.vypocet=spocti(x.s).prodej;
+    x.nova=x.s.drzena!=null?Number(x.s.drzena):x.vypocet;
+  }
+}
+/* Přepsaná držená cena počítače se hned ukáže i na kartách jeho setů. */
+function osvezSety(b){
+  for(const s of D.sestavy)if(s.set&&s.set.zaklad===b.id)
+    document.querySelectorAll(`.card.build[data-card="${s.id}"]`).forEach(el=>{el.outerHTML=buildSetCard(s)});
+}
+/* Cena PC v setu je přesně cena téže varianty samostatného počítače na e-shopu,
+   tedy i držená (v304, Lukáš 8. 12. 2026). Do v303 se brala vždy vypočtená, takže
+   při akci na počítač byl set dražší než nákup po kusech. */
 function pcSetu(s){
   const b=zakladSetu(s); if(!b)return null;
-  const V=varianty(b), sk=s.set.skrin||(b.vyber||{})["Skříň"];
+  const V=varianty(b), sk=s.set.skrin||(b.vyber||{})["Skříň"], posun=posunDrzeni(b);
   const v=V.find(x=>x.k.id===sk)||V.find(x=>x.jeZaklad)||null;
-  if(v)return {b,cena:v.cenaProdej,nakup:v.nak,skrin:v.k};
-  const c=spocti(b); return {b,cena:c.prodej,nakup:c.nakup,skrin:najdiKomp((b.vyber||{})["Skříň"])};
+  if(v)return {b,posun,cena:v.cenaProdej+posun,nakup:v.nak,skrin:v.k};
+  const c=spocti(b); return {b,posun,cena:c.prodej+posun,nakup:c.nakup,skrin:najdiKomp((b.vyber||{})["Skříň"])};
 }
 /* Cena setu = cena PC + ceny doplňků na e-shopu, bez zaokrouhlení (v303, Lukáš
    8. 12. 2026): na monitoru a periferiích má být v setu stejná marže jako při
@@ -1219,7 +1243,7 @@ function spoctiSet(s){
   const nakD=dopl.reduce((a,k)=>a+cena(k),0), nakDBez=bezDph(nakD);
   const vlastniD=s.set.marze!=null&&s.set.marze!=="";
   const cenaPC=pc?pc.cena:0, nakPC=pc?pc.nakup:0;
-  /* Kolik by zákazník zaplatil po kusech: PC podle kalkulačky, doplňky podle e-shopu.
+  /* Kolik by zákazník zaplatil po kusech: PC podle kalkulačky (i držená cena), doplňky podle e-shopu.
      Ceny doplňků z e-shopu se berou z exportu produktů (Načíst ↑ z e-shopu). */
   const znamE=dopl.length&&dopl.every(k=>Number(k.cenaEshop)>0);
   const zvlast=znamE?cenaPC+dopl.reduce((a,k)=>a+Number(k.cenaEshop),0):null;
@@ -1753,7 +1777,7 @@ function buildSetCard(s){
           </select><span></span></div>
         <div class="slot"><span class="rail" style="--k:${railFor("Skříň")}"></span><label>Skříň</label>
           <select data-sets="${s.id}">
-            ${V.map(v=>`<option value="${v.k.id}"${v.k.id===skId?" selected":""}>${esc(v.k.nazev)} · PC ${Math.round(v.cenaProdej)}</option>`).join("")||`<option value="">—</option>`}
+            ${V.map(v=>`<option value="${v.k.id}"${v.k.id===skId?" selected":""}>${esc(v.k.nazev)} · PC ${Math.round(v.cenaProdej+(c.pc?c.pc.posun:0))}</option>`).join("")||`<option value="">—</option>`}
           </select><span></span></div>
         ${[...s.set.doplnky,""].map((id,i)=>`<div class="slot"><span class="rail" style="--k:var(--misc)"></span>
           <label>${id?(katKomp(id)==="Monitory"?"Monitor":"Doplněk"):"+ doplněk"}</label>
@@ -1764,7 +1788,7 @@ function buildSetCard(s){
           <span class="muted" style="font-size:11px">${c.vlastniD?"vlast.":c.jakoZvlast?"e-shop":"bez marže"}</span></div>
       </div>
       <div class="calc">${c.chyba?`<div class="muted">Vyber základní sestavu.</div>`:`
-        <div class="kv"><span>PC (${esc(c.pc.skrin?c.pc.skrin.nazev:"")})</span><b>${kc(c.cenaPC)}</b></div>
+        <div class="kv"><span>PC (${esc(c.pc.skrin?c.pc.skrin.nazev:"")})${c.pc.posun?` · držená cena, výpočet ${kc(c.cenaPC-c.pc.posun)}`:""}</span><b>${kc(c.cenaPC)}</b></div>
         <div class="kv"><span>Doplňky — nákup s DPH</span><b>${kc(c.nakD)}</b></div>
         <div class="kv"><span>Marže doplňků bez DPH ${c.vlastniD?"(vlastní)":c.jakoZvlast?"(jako zvlášť)":"(chybí cena z e-shopu)"}</span><b>${kc(c.marzeD)}</b></div>
         ${c.jakoZvlast?"":`<div class="kv sep"><span>Před zaokrouhlením</span><b class="muted">${kc(c.presne)}</b></div>`}
@@ -2119,7 +2143,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=303;
+const VERZE=304;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -6361,6 +6385,8 @@ function provedVse(){
       :((g.s.excel!=null&&g.s.excel!=="")?Number(g.s.excel):g.nejPred);
     else g.s.drzena=null;
   });
+  /* Držení se právě změnilo, sety ho přebírají — do CSV musí jít jejich nová cena. */
+  for(const g of A.sest)if(g.s.set){g.nejPo=spocti(g.s).prodej; for(const rd of g.radky)rd.po=g.nejPo}
   return {n:A.nask.length,c:A.ceny.length,drzet};
 }
 /* U kolika sestav se příplatek vůbec nabízí — bez toho nevíme, jestli má smysl
@@ -7543,6 +7569,7 @@ document.addEventListener("input",e=>{
       s.drzena=t.value===""?null:Number(t.value);
       if(t.closest("tr"))osvezDrzenyRadek(t,s);     // v okně přepočtu
       else osvezVypocet(t,s);                        // na kartě sestavy
+      osvezSety(s);
       persist();
     }
     return}
@@ -8097,6 +8124,7 @@ document.addEventListener("click",e=>{
       if(ch&&ch.checked)vyb.push(cenyCache[i]); else drz.push(cenyCache[i]);
     }
     for(const x of drz)if(x.stara!==null)x.s.drzena=x.stara;   // odškrtnutá si drží cenu z e-shopu
+    srovnejSety(vyb);
     if(!vyb.length){cenyCache=null;$("#modal").hidden=true;renderSest();persist();
       toast("Nic nezaškrtnuto, ceny drží");return}
     const rows=[["code","pairCode","price"]];
@@ -8158,6 +8186,7 @@ document.addEventListener("click",e=>{
     L.forEach((x,i)=>{const ch=$(`[data-ex="${i}"]`); (ch&&ch.checked?vyb:drz).push(x)});
     /* Odškrtnutá sestava si drží cenu, kterou na e-shopu má. */
     for(const x of drz)if(x.stara!==null)x.s.drzena=x.stara;
+    srovnejSety(vyb);
     const rows=[["code","pairCode","price"]], rowsK=[], stopK=[]; let KATmax=0,lvl=0,sest=0;
     const hotove=new Set();
     for(const x of vyb){
