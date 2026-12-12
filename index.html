@@ -2158,7 +2158,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=307;
+const VERZE=308;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2452,8 +2452,16 @@ function sestavCenik(){
     const V=varianty(s);
     const spocteno=V.length?Math.min(...V.map(v=>v.cenaProdej)):null;
     const eshop=(s.excel!=null&&s.excel!=="")?Number(s.excel):spocteno;
+    /* Ceny jednotlivých variant (skříní) pro BestBota (v308, #13). Stejně jako
+       export do Shoptetu: výpočet varianty posunutý o rozdíl mezi cenou na e-shopu
+       a výpočtem základní varianty (držená / ručně poslaná cena). */
+    const zakl=V.find(v=>v.jeZaklad)||V[0]||null;
+    const posun=(eshop!=null&&zakl)?eshop-zakl.cenaProdej:0;
+    const varianty_=kody.map(kod=>{const v=variantaProKod(s,V,kod);
+      const c=v?v.cenaProdej+posun:eshop;
+      return {kod,skrin:v&&v.k?v.k.nazev:null,cena:c!=null?Math.round(c):null}});
     sest.push({id:s.id,nazev:s.nazev,hlavniKod:hlavniKodZ(s.kod),zakladniKod:s.zakladniKod||kody[0],kod:s.kod,
-      url:s.url||"",cena:eshop,vyber:s.vyber||{},
+      url:s.url||"",cena:eshop,varianty:varianty_,vyber:s.vyber||{},
       vyp:Object.keys(s.vyp||{}).filter(i=>s.vyp[i])});
   }
   /* Příplatky s konečnou cenou, opět tou, kterou zákazník vidí u produktu. */
