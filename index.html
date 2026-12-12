@@ -752,7 +752,7 @@ tr.unused td{background:#FEFCFB}
     </div>
     <div class="card block" style="grid-column:1/-1">
       <header><span class="rail" style="--k:var(--psu)"></span><h3>Náklady na dopravu a platbu</h3></header>
-      <p class="hint" style="padding:8px 12px 0;margin:0">Odečítá se od marže při vyhodnocování objednávek. Částky včetně DPH. Klíčové slovo se hledá v názvu dopravy nebo platby v objednávce.</p>
+      <p class="hint" style="padding:8px 12px 0;margin:0">Odečítá se od marže při vyhodnocování objednávek. Částky včetně DPH. Klíčové slovo se hledá v názvu dopravy nebo platby v objednávce; když sedí víc řádků, platí ten s nejdelším klíčovým slovem.</p>
       <div class="tbl"><table><thead><tr><th>Klíčové slovo v objednávce</th><th style="width:110px">Typ</th>
         <th style="width:90px">Hodnota</th><th>Poznámka</th><th style="width:36px"></th></tr></thead>
       <tbody id="naklBody"></tbody></table></div>
@@ -5283,14 +5283,19 @@ function cenaKDatu(id,den){
   }
   return Number(k.sklad)||Number(k.novy)||0;
 }
-/* Náklad na dopravu nebo platbu podle klíčového slova z Nastavení. */
+/* Náklad na dopravu nebo platbu podle klíčového slova z Nastavení.
+   Když sedí víc klíčových slov, platí nejdelší (v306, #98): slovenská doprava
+   „PPL na výdejní místo SK Smart" obsahuje i „PPL na výdejní", proto má řádek
+   s klíčem „PPL na výdejní místo SK Smart" přednost — pořadí řádků nerozhoduje. */
 function nakladZTabulky(text,zaklad){
   const t=String(text||"").toLowerCase();
+  let best=null,bestLen=0;
   for(const n of (D.naklady||[])){
     const kl=String(n.klic||"").toLowerCase().trim(); if(!kl)continue;
-    if(t.includes(kl))return n.typ==="procenta"?zaklad*(Number(n.hodnota)||0)/100:(Number(n.hodnota)||0);
+    if(t.includes(kl)&&kl.length>bestLen){best=n;bestLen=kl.length}
   }
-  return 0;
+  if(!best)return 0;
+  return best.typ==="procenta"?zaklad*(Number(best.hodnota)||0)/100:(Number(best.hodnota)||0);
 }
 function kompPodleKoduEshop(kod){
   if(!String(kod||"").trim())return null;
