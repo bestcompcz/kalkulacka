@@ -2158,7 +2158,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=307;
+const VERZE=308;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -5671,7 +5671,7 @@ function renderVyhodnoceni(){
     d.pc+=x.pc;d.trzba+=x.trzba;d.cista+=x.cista;d.n++;dny.set(x.den,d)}
   /* Reklama. Částky z přehledu jsou bez DPH, takže se odečtou přímo od čisté marže. */
   const Rek=rozeberReklamu($("#vyReklama").value||"");
-  /* Heureka (v307, #277): v přehledu po source / medium není, náklady se opisují
+  /* Heureka (v308, #277): v přehledu po source / medium není, náklady se opisují
      ze statistik Heureky. Účet je ukazuje s DPH, kanály jsou bez DPH. */
   {const hc=Number(($("#vyHeurekaCena")||{}).value)||0, ho=($("#vyHeurekaObj")||{}).value;
    if(hc>0){Rek.radky=Rek.radky.filter(x=>!/^heureka\b/i.test(x.nazev));
