@@ -2153,7 +2153,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=306;
+const VERZE=307;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3240,7 +3240,16 @@ function historieKomp(id){
   const n=(D.nakupy||[]).filter(x=>x.komp===id&&Number(x.cena))
     .sort((a,b)=>String(a.datum||"").localeCompare(String(b.datum||"")));
   $("#mTitle").textContent=k.nazev+" — historie nákupů";
-  if(!n.length){$("#mBody").innerHTML='<p style="padding:26px;text-align:center;color:var(--ink-3);margin:0">Žádný nákup v evidenci.</p>';
+  /* v307: aktuální skladová a reprodukční cena nahoře, ať je vidět vedle historie, za kolik
+     kusy mám a za kolik bych je koupil dnes. „použitá“ = ta, kterou bere cena sestavy (cena(k)). */
+  const skl=Number(k.sklad)||0, rep=Number(k.novy)||0, akt=k.akt||"auto";
+  const pouz=t=>akt===t||(akt==="auto"&&(t==="sklad"?skl>=rep:rep>=skl)&&(skl||rep));
+  const stit=t=>pouz(t)?'<div style="font-size:10.5px;color:var(--ink-3);margin-top:1px">použitá'+(akt==="auto"?" (auto)":"")+'</div>':"";
+  const aktualni=`
+      <div title="Skladová cena — vážený průměr toho, co jsem zaplatil za kusy skladem (${Number(k.ks)||0} ks)"><div class="muted" style="font-size:11.5px">Skladová</div><div class="price" style="font-size:19px${pouz("sklad")?";font-weight:800":""}">${skl?kc(skl):"—"}</div>${stit("sklad")}</div>
+      <div title="Reprodukční cena — dnešní tržní cena, nastavuje se ručně ve Skladu"><div class="muted" style="font-size:11.5px">Reprodukční</div><div class="price" style="font-size:19px${pouz("novy")?";font-weight:800":""}">${rep?kc(rep):"—"}</div>${stit("novy")}</div>`;
+  if(!n.length){$("#mBody").innerHTML=`<div class="row" style="gap:22px;padding:0 4px 10px;align-items:flex-start">${aktualni}</div>
+    <p style="padding:26px;text-align:center;color:var(--ink-3);margin:0">Žádný nákup v evidenci.</p>`;
     $("#modal").hidden=false;return}
   const ceny=n.map(x=>Number(x.cena)), mn=Math.min(...ceny), mx=Math.max(...ceny);
   const W=560,H=170,pad=34;
@@ -3250,7 +3259,9 @@ function historieKomp(id){
   const celkKs=n.reduce((a,x)=>a+(Number(x.dodano)||0),0);
   const celkKc=n.reduce((a,x)=>a+(Number(x.dodano)||0)*(Number(x.cena)||0),0);
   $("#mBody").innerHTML=`
-    <div class="row" style="gap:22px;padding:0 4px 10px">
+    <div class="row" style="gap:22px;padding:0 4px 10px;align-items:flex-start">
+      ${aktualni}
+      <div style="align-self:stretch;width:1px;background:var(--line)"></div>
       <div><div class="muted" style="font-size:11.5px">Nákupů</div><div class="price" style="font-size:19px">${n.length}</div></div>
       <div><div class="muted" style="font-size:11.5px">Kusů dodáno</div><div class="price" style="font-size:19px">${celkKs}</div></div>
       <div><div class="muted" style="font-size:11.5px">Nejnižší</div><div class="price" style="font-size:19px;color:var(--ok)">${kc(mn)}</div></div>
