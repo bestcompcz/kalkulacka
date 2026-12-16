@@ -2153,7 +2153,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=309;
+const VERZE=310;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3744,7 +3744,7 @@ function rozpadSestavy(s,kod,poc,skrinNazev){
   return out;
 }
 function kOdpisu(txt){
-  const radky=csvRozdel(txt); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
+  const radky=ocistiSnimky(csvRozdel(txt)); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
   const dodChybi=[];
   /* Objednávky, ve kterých je počítač. Tam je položka bez kódu rozepsaná část
      ceny; jinde je to doúčtovaný upgrade k počítači z jiné faktury. */
@@ -5395,6 +5395,36 @@ function jeProdejniStav(stav){
   if(!String(stav||"").trim())return true;     // starší dávky stav nenesou
   return stavJeJeden(stav,kusy);
 }
+/* v310: staré řádky téže objednávky. Archiv (mesice.py) drží položku pod klíčem
+   (objednávka, typ, kód, NÁZEV), takže po přejmenování produktu nebo změně
+   platby/dopravy v objednávce zůstane v souboru i řádek z dřívějšího snímku se
+   starým stavem. Do v309 stačil jeden takový řádek „Nevyřízená“ a celá prodaná
+   objednávka se brala jako storno (20261638 a 20261729 v týdnu 7.–13. 12.:
+   dvě PC chyběla v marži i v odpisu). Řádky posledního snímku mají všechny
+   stejný stav, takže se nechají jen ty s nejpokročilejším stavem objednávky.
+   Neznámý stav = nic se nečistí, chová se to jako dřív. */
+const STAV_PORADI=[["",0],["nevyrizena",1],["ceka se na platbu",2],["ceka - nevyplneno",2],
+  ["ceka - zamitnuto",2],["uhrazena",3],["vyrizuje se",4],["zabaleno",5],["k vyzvednuti",6],
+  ["vyrizena",7],["vyrizena - hodnoceni",8],["r",9],["r-prijato",10],["r-part",11],["r-ok",12]];
+function poradiStavu(stav){
+  if(jeStornoStav(stav))return 99;
+  const t=norm3(stav); for(const[k,n]of STAV_PORADI)if(norm3(k)===t)return n;
+  return null;
+}
+function ocistiSnimky(radky){
+  const po=new Map();
+  for(const r of radky){const c=String(r.code||"").trim(); if(!c)continue;
+    if(!po.has(c))po.set(c,new Set()); po.get(c).add(stavObjednavky(r))}
+  const nech=new Map(), stare=[];
+  for(const[c,st]of po){ if(st.size<2)continue;
+    const p=[...st].map(poradiStavu); if(p.some(x=>x==null))continue;
+    const max=Math.max(...p); nech.set(c,[...st].filter((x,i)=>p[i]===max)) }
+  if(!nech.size)return radky;
+  const out=radky.filter(r=>{const c=String(r.code||"").trim(); const k=nech.get(c);
+    if(!k)return true; const ok=k.includes(stavObjednavky(r)); if(!ok)stare.push(c); return ok});
+  ocistiSnimky.posledni=[...new Set(stare)];
+  return out;
+}
 function mimoProdej(stav){
   return jeStornoStav(stav)||!jeProdejniStav(stav);
 }
@@ -5446,7 +5476,7 @@ function dodPopis(z){
 /* Záložní marže na počítač bez nákupní ceny, bez DPH. */
 function marzeNahrady(){ const v=Number((D.nastaveni||{}).marzeNahrada); return v>0?v:3000 }
 function vyhodnotObdobi(txt,od,doData){
-  const radky=csvRozdel(txt);
+  const radky=ocistiSnimky(csvRozdel(txt));
   const storno=new Set();     // objednávky, které export označil za stornované
   const vat=VAT();            // pozor: lokální VAT by zastínil funkci VAT()
   const obj=new Map();
@@ -5544,7 +5574,9 @@ function vyhodnotObdobi(txt,od,doData){
         }
         let nk=0;
         for(const[id,q]of m)if(q>0)nk+=q*cenaKDatu(id,o.den);
-        nk+=poc*((Number(D.nastaveni.prace)||0)+(Number(D.nastaveni.windows)||0));
+        /* v310: práce ze sestavy, když má vlastní — stejně jako cena (spocti). Do v309
+           se brala globální, takže nákup u sestav s vlastní prací neseděl s cenou. */
+        nk+=poc*((Number(s.prace==null||s.prace===""?D.nastaveni.prace:s.prace)||0)+(Number(D.nastaveni.windows)||0));
         nakup+=nk;
       } else {
         const nzRad=String(r.orderItemName||"");
