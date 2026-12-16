@@ -2153,7 +2153,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=307;
+const VERZE=309;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -8629,7 +8629,12 @@ document.addEventListener("click",e=>{
   if(t.id==="cloudUloz"||t.dataset.cloud==="uloz"){cloudUloz();return}
   if(t.dataset.smaz){
     const e=$("#"+t.dataset.smaz);
-    if(e){e.value=""; e.dispatchEvent(new Event("input",{bubbles:true})); e.focus()}
+    /* Hledání ve Skladu, Komponentách, Sestavách a Nákupech se aplikuje
+       v posluchači změn (Enter / opuštění pole), ne při psaní. Křížek proto
+       musí poslat i change — jinak se pole vyprázdní, ale filtr zůstane
+       (v309, nahlášeno 16. 12. v Nákupech). */
+    if(e){e.value=""; e.dispatchEvent(new Event("input",{bubbles:true}));
+      e.dispatchEvent(new Event("change",{bubbles:true})); e.focus()}
     return}
   if(t.dataset.prevez){prevezZExterniho(t.dataset.prevez);return}
   if(t.id==="cloudVrat"){vratZalohu();return}
