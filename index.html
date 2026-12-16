@@ -2153,7 +2153,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=310;
+const VERZE=311;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -5138,6 +5138,26 @@ function slijCsv(casti){
   return [hl.map(pole).join(";"),...zaznamy.map(o=>hl.map(k=>pole(hodnota(o,k))).join(";"))].join("\n");
 }
 let vyCsv=null;                        // objednávky stažené z archivu
+/* v311: náklady Heureky z heureka/denni.csv (robot heureka.yml, Heureka API).
+   V přehledu kanálů po source / medium Heureka není, takže se přidá sama jako
+   kanál „heureka / cpc“ — náklady bez DPH, konverze = objednávky změřené Heurekou. */
+let vyHeureka=null;
+function nactiHeureku(txt){
+  const L=String(txt||"").replace(/^\uFEFF/,"").split(/\r?\n/).filter(x=>x.trim());
+  if(!L.length)return null;
+  const h=L[0].split(";");
+  const iD=h.indexOf("datum"), iC=h.indexOf("naklady_bez_dph"), iO=h.indexOf("objednavky"), iN=h.indexOf("navstevy");
+  if(iD<0||iC<0)return null;
+  return L.slice(1).map(r=>{const c=r.split(";");return {den:c[iD],cena:Number(c[iC])||0,
+    obj:iO<0?null:Number(c[iO])||0,kliky:iN<0?null:Number(c[iN])||0}});
+}
+function heurekaZaObdobi(od,doD){
+  if(!vyHeureka||!od||!doD)return null;
+  const R=vyHeureka.filter(x=>x.den>=od&&x.den<=doD);
+  const dni=Math.round((Date.parse(doD+"T00:00:00Z")-Date.parse(od+"T00:00:00Z"))/86400000)+1;
+  return {cena:R.reduce((a,x)=>a+x.cena,0),obj:R.reduce((a,x)=>a+(x.obj||0),0),
+    kliky:R.reduce((a,x)=>a+(x.kliky||0),0),dni,chybi:Math.max(0,dni-R.length)};
+}
 async function vyhodnotZArchivu(){
   const st=$("#vyStav");
   if(!cloudOk()){st.textContent="Nejdřív nastav synchronizaci s cloudem v Nastavení";return}
@@ -5160,6 +5180,8 @@ async function vyhodnotZArchivu(){
       +"Pusť robota objednávek v Actions s přepínačem „Postavit měsíční soubory znovu z celého archivu“.";
     return}
   vyCsv=slijCsv(casti);
+  try{const r=await ghFetch(`https://api.github.com/repos/${c.repo}/contents/heureka/denni.csv`);
+    vyHeureka=r.ok?nactiHeureku(zBase64((await r.json()).content)):null}catch(e){vyHeureka=null}
   const poc=csvRozdel(vyCsv).length;     // víceřádková poznámka v uvozovkách nesmí zvednout počet
   renderVyhodnoceni();
   st.textContent=(chybi.length?"chybí "+chybi.join(", ")+" · ":"")+poc+" položek z archivu";
@@ -5698,6 +5720,11 @@ function renderVyhodnoceni(){
     d.pc+=x.pc;d.trzba+=x.trzba;d.cista+=x.cista;d.n++;dny.set(x.den,d)}
   /* Reklama. Částky z přehledu jsou bez DPH, takže se odečtou přímo od čisté marže. */
   const Rek=rozeberReklamu($("#vyReklama").value||"");
+  /* v311: Heureka z API — jen když je vložený i výpis ostatních kanálů, jinak by
+     se samotná Heureka tvářila jako celá reklama. Ruční řádek Heureky se nahradí. */
+  const Heu=heurekaZaObdobi(od,doD);
+  if(Heu&&Rek.radky.length){Rek.radky=Rek.radky.filter(x=>!/^heureka\b/i.test(x.nazev));
+    Rek.radky.push({nazev:"heureka / cpc",cena:Heu.cena,zobrazeni:null,kliky:Heu.kliky,konverze:Heu.obj,trzby:null})}
   const rek=Rek.radky.length?Rek:null;
   const rekCena=rek?rek.radky.reduce((a,x)=>a+x.cena,0):0;
   const poRek=cista-rekCena;
@@ -5711,6 +5738,7 @@ function renderVyhodnoceni(){
     kanaly:rek?rek.radky.map(x=>({nazev:x.nazev,cena:x.cena,konverze:x.konverze,kliky:x.kliky})):[]};
   stav.textContent="";
   vyst.innerHTML=`
+    ${Heu&&Rek.radky.length?`<div class="hint" style="margin:0 0 10px;font-size:12.5px">Heureka z API: <strong>${kc(Heu.cena)}</strong> bez DPH, ${Heu.kliky} prokliků, ${Heu.obj} změřených objednávek — přidáno jako <code>heureka / cpc</code>${Heu.chybi?` · <strong style="color:var(--bad)">chybí ${Heu.chybi} ${Heu.chybi===1?"den":"dní"} dat</strong>`:""}.</div>`:""}
     ${Rek.chyba&&($("#vyReklama").value||"").trim()?`<div style="background:#FDECEA;border:1px solid #F0C4BE;border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:12.5px">
       <strong>Výpis reklamy se nepodařilo přečíst</strong> — ${esc(Rek.chyba)}. Zkopíruj i řádek s názvy sloupců.</div>`:""}
     ${R.bezCeny.length?`<div style="background:#FFF8E1;border:1px solid #E7D9A8;border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:12.5px">
@@ -5750,7 +5778,7 @@ function renderVyhodnoceni(){
         ${MK.radek?`<button class="btn btn-sm btn-primary" id="mkKopiruj">Kopírovat řádek</button>`:""}
       </div>
       ${MK.radek?`<textarea id="mkRadek" readonly rows="1" wrap="off" style="width:100%;font-family:var(--mono);font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:none;overflow-x:auto">${esc(MK.radek)}</textarea>
-        <div class="muted" style="font-size:11px;margin-top:4px">datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT · ads celkem · obrat · hrubý zisk · objednávek · PC · čistý zisk · na 1 PC · náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC</div>`
+        <div class="muted" style="font-size:11px;margin-top:4px">datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT · Heureka · ads celkem · obrat · hrubý zisk · objednávek · PC · čistý zisk · na 1 PC · náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC</div>`
        :`<div class="muted">Řádek nejde sestavit — ${esc(MK.chyba)}.</div>`}
       </div>`})()}
     <div class="tbl" style="margin-bottom:12px"><table><tbody>
@@ -5825,7 +5853,7 @@ let vyCache=null;
 /* ======== řádek pro marketing ========
    Jeden řádek na týden do tabulky pro markeťáky, oddělený tabulátory, aby šel
    vložit rovnou do Google Sheets. Pořadí sloupců je dané jejich tabulkou:
-   datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT Ads · ads celkem ·
+   datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT Ads · Heureka · ads celkem ·
    obrat · hrubý zisk · objednávek · PC · čistý zisk · čistý zisk na 1 PC ·
    náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC.
    Hrubý zisk tady NENÍ čistá marže z kalkulačky — je to ručně zadaná marže
@@ -5836,7 +5864,8 @@ const MK_KANALY=[
   ["TikTok",/^tiktok\b/i],
   ["Sklik",/^(seznam|sklik)\b/i],
   ["Bing",/^(bing|microsoft)\b/i],
-  ["ChatGPT",/^(chatgpt|openai)\b/i]];
+  ["ChatGPT",/^(chatgpt|openai)\b/i],
+  ["Heureka",/^heureka\b/i]];          // v311, sloupec za ChatGPT (Lukáš 16. 12.)
 const mkMarzePc=()=>{ const v=Number((D.nastaveni||{}).mkMarzePc); return v>0?v:3900 };
 /* z = {od, do, obj, pc, obrat, kanaly:[{nazev,cena}], reklama?}. Kanál, který
    nejde zařadit do žádného sloupce, řádek zastaví — jinak by chyběl v součtu
