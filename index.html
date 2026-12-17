@@ -1270,8 +1270,11 @@ const cena=k=>(k.akt==="novy"?Number(k.novy)||0:k.akt==="sklad"?Number(k.sklad)|
 const bezDph=x=>x/(1+D.nastaveni.vat/100);
 const sDph=x=>x*(1+D.nastaveni.vat/100);
 /* nahoru na nejbližší koncovku 400 nebo 900 → čísla ≡ 400 (mod 500) */
-function zaokrouhli(x){ return Math.ceil((x-400)/500)*500+400 }
-function stovky(x){ return Math.ceil(x/100)*100 }
+/* v312 (#321): nejdřív na haléře, ať plovoucí čárka (10900.000000000002) nepřeskočí
+   na další koncovku nebo do dalšího pásma marže. */
+const nahalere=x=>Math.round(x*100)/100;
+function zaokrouhli(x){ return Math.ceil((nahalere(x)-400)/500)*500+400 }
+function stovky(x){ return Math.ceil(nahalere(x)/100)*100 }
 
 function najdiKomp(id){
   for(const arr of Object.values(D.komponenty)){const k=arr.find(k=>k.id===id);if(k)return k}
@@ -1467,6 +1470,10 @@ function nactiCenyZEshopu(txt,cas){
     if(zakl===undefined)continue;
     const nova=Math.min(...kody.filter(k=>mapa[k]!==undefined).map(k=>mapa[k]));
     if(Number(s.excel)!==nova){zm.push([s.nazev,s.excel,nova]);s.excel=nova}
+    /* v312 (#321): cena každého kódu varianty, ne jen nejlevnější — jinak se
+       změna samotného příplatku skříně na e-shop nikdy nedostane. */
+    s.excelKody={};
+    for(const k of kody)if(mapa[k]!==undefined)s.excelKody[k]=Math.round(mapa[k]);
     const pc=kody.map(k=>pary[k]).find(Boolean);
     if(pc)s.pairCode=pc;
     const hl=kody.slice().sort((a,b)=>(mapa[a]??1e9)-(mapa[b]??1e9))[0];
@@ -2153,7 +2160,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=311;
+const VERZE=312;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2584,6 +2591,22 @@ function kodVarianty(kody,skrinNazev){
   }
   return null;
 }
+/* v312 (#321): zapíše, jakou cenu kód varianty dostal v CSV pro Shoptet. */
+function poslanoKod(s,kod,c){
+  if(!s.excelKody||typeof s.excelKody!=="object")s.excelKody={};
+  s.excelKody[kod]=Math.round(c);
+}
+/* Kódy variant, jejichž cena na e-shopu (z posledního načtení exportu nebo
+   odeslání) nesedí s tím, co by kalkulačka poslala. Bez načteného exportu nic. */
+function variantyRozesle(s,V,kody,nova,vypocet){
+  if(!s.excelKody||typeof s.excelKody!=="object")return [];
+  const posun=vypocet!=null?(nova-vypocet):0;
+  return kody.filter(kod=>{
+    const st=s.excelKody[kod]; if(st==null||st==="")return false;
+    const v=variantaProKod(s,V,kod); if(!v)return false;
+    return Math.round(v.cenaProdej+posun)!==Number(st);
+  });
+}
 function zmenyCen(){
   const out=[];
   for(const s of D.sestavy){
@@ -2617,9 +2640,11 @@ function zmenyCen(){
     const lvlStary=(s.kategorie||[]).find(jeLevel);
     const lvlNovy=LEVELY.find(([lim])=>nova<=lim)[1];
     const spatnyLevel=!!lvlStary&&!levelSedi(s.kategorie,lvlNovy);
-    if(stara===null||nova!==stara||spatnyLevel)
+    const varRoz=variantyRozesle(s,V,kody,nova,vypocet);
+    if(stara===null||nova!==stara||spatnyLevel||varRoz.length)
       out.push({s,kody,kodZakl,stara,nova,vypocet,drzena:s.drzena!=null,
-        jenLevel:stara===nova&&spatnyLevel});
+        jenLevel:stara===nova&&spatnyLevel,varRoz,
+        jenVarianty:stara===nova&&!spatnyLevel&&varRoz.length>0});
   }
   return out.sort((a,b)=>Math.abs((b.nova-(b.stara??b.nova)))-Math.abs((a.nova-(a.stara??a.nova))));
 }
@@ -2747,7 +2772,7 @@ function zobrazZmenyCen(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${zmenaLvl?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table>
     <p class="hint" style="margin:10px 0 0">Sestavy se žlutým pozadím nemají načtenou cenu z e-shopu —
@@ -2790,7 +2815,7 @@ function zobrazExportVse(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${meniLevel(x.s,x.nova)?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table></div>
     ${L.some(x=>x.stara===null)?`<p class="hint" style="margin:6px 0 0">Žluté řádky nemají načtenou cenu z e-shopu — dej <em>Načíst ↑ z e-shopu do kalkulačky</em>, ať je s čím porovnávat.</p>`:""}`
@@ -6558,7 +6583,7 @@ function vsePotvrd(csvTaky,vseSoubory){
     const rows=[["code","pairCode","price"]]; let n=0;
     A.sest.forEach((g,i)=>{
       if(r.drzet.has(i))return;
-      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);n++}
+      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);poslanoKod(g.s,rd.kod,rd.po);n++}
       g.s.excel=g.nejPo;                    // od teď porovnávám proti tomu, co jsem opravdu poslal
     });
     if(n){
@@ -6581,7 +6606,8 @@ function vsePotvrd(csvTaky,vseSoubory){
       for(const kod of x.kody){
         if(uzMam.has(kod))continue;
         const v=variantaProKod(x.s,V,kod);
-        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]); nd++;
+        const cD=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round(cD))]); poslanoKod(x.s,kod,cD); nd++;
       }
       x.s.excel=x.nova;
       if(x.s.drzena!=null)x.s.drzena=x.nova;
@@ -8050,7 +8076,7 @@ document.addEventListener("click",e=>{
       +"\n\nVrátit to nejde."))return;
     for(const[c,a]of Object.entries(D.komponenty)){const i=a.findIndex(x=>x.id===t.dataset.del);if(i>=0){a.splice(i,1);break}}
     renderAll(); toast("Komponenta smazána")}
-  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"sklad",dod:""});renderAll()}
+  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"auto",dod:""});renderAll()}
   if(t.dataset.delcat){if(confirm(`Smazat kategorii ${t.dataset.delcat} i s komponentami?`)){delete D.komponenty[t.dataset.delcat];renderAll()}}
   if(t.id==="sortAll"){serad(D);renderAll();toast("Seřazeno")}
   if(t.id==="addCat"){const n=$("#newCat").value.trim();if(n&&!D.komponenty[n]){D.komponenty[n]=[];$("#newCat").value="";renderAll()}}
@@ -8224,7 +8250,7 @@ document.addEventListener("click",e=>{
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
         const cenaK=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]);
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]); poslanoKod(x.s,kod,cenaK);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLvl);
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8282,7 +8308,8 @@ document.addEventListener("click",e=>{
       const posun=x.vypocet!=null?(x.nova-x.vypocet):0;
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]);
+        const cX=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cX))]); poslanoKod(x.s,kod,cX);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLevel(x.nova));
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8306,7 +8333,7 @@ document.addEventListener("click",e=>{
       for(const kod of kody){
         const v=variantaProKod(s,V,kod);
         const cenaK=Math.round(v?v.cenaProdej:c.prodej);
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]);
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK);
         if(nej===null||cenaK<nej)nej=cenaK;
       }
       if(nej!==null){s.excel=nej;sest++}
@@ -8655,7 +8682,7 @@ document.addEventListener("click",e=>{
           if(chK){zmenaLevelu=false; if(!stopK.some(y=>y.s===s))stopK.push({s,nazev:s.nazev,duvod:chK})}
           if(zmenaLevelu)lv++;
         }
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]); n++;
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK); n++;
         if(zaklCena===null||cenaK<zaklCena)zaklCena=cenaK;
         if(kat.length&&zmenaLevelu){ rowsK.push([kod,pairProKod(kod,s),...kat]);
           if(kat.length>KATmaxZmen)KATmaxZmen=kat.length }
