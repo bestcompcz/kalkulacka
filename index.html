@@ -640,7 +640,8 @@ tr.unused td{background:#FEFCFB}
 
 <section class="panel" id="p-sklad" hidden>
   <div class="row" style="margin-bottom:4px"><h2>Sklad</h2>
-    <button class="btn btn-sm" id="expSklad">Stáhnout CSV</button></div>
+    <button class="btn btn-sm" id="expSklad">Stáhnout CSV</button>
+    <button class="btn btn-sm" id="expInventura" title="Seznam dílů se skladem k napočítání — prázdný sloupec Napočítáno">Inventurní seznam ↓</button></div>
   <p class="hint">Kusy zadáváš ručně podle skutečného stavu. Použitá cena je vyšší ze skladové a reprodukční — tím nikdy neprodáváš pod nákupem.</p>
   <div class="row" id="skladSum" style="gap:24px;margin-bottom:12px"></div>
   <div class="row" style="gap:12px;margin-bottom:8px">
@@ -2153,7 +2154,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=311;
+const VERZE=313;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -8824,6 +8825,18 @@ document.addEventListener("click",e=>{
       if(k.ks==null||k.ks==="")continue;
       rows.push([c,k.nazev,k.ks,k.min??"",r(k.sklad),r(k.novy),r(cena(k)),r(Number(k.ks)*cena(k))]);}
     dl(`sklad-${dnes()}.csv`,csv(rows),"text/csv");toast("Staženo")}
+  /* v313 (#329 inventura k 1. 1. 2027): seznam ke spočítání skladu. Díly se
+     skladem (i externím), po kategoriích a podle názvu, bez cen. ID zůstává,
+     aby šly napočítané kusy po inventuře spárovat zpátky. */
+  if(t.id==="expInventura"){
+    const rows=[["Kategorie","Komponenta","ID","Modely","V kalkulačce ks","Externí sklad ks","Napočítáno","Napočítáno externí","Poznámka"]];
+    let n=0;
+    for(const[c,a]of Object.entries(D.komponenty)){
+      const L=a.filter(k=>!k.neomezene&&((k.ks!=null&&k.ks!==""&&Number(k.ks)!==0)||Number(k.ksExt)>0))
+        .sort((x,y)=>String(x.nazev).localeCompare(String(y.nazev),"cs"));
+      for(const k of L){rows.push([c,k.nazev,k.id,modelyProCenik(k).replace(/\n/g," · "),Number(k.ks)||0,Number(k.ksExt)||0,"","",""]);n++}
+    }
+    dl(`inventura-${dnes()}.csv`,csv(rows),"text/csv");toast(`Inventurní seznam: ${n} dílů`)}
   if(t.id==="expSur"){
     const rows=[["Příplatek","Z","Na","Rozdíl bez DPH","Marže","Cena s DPH","Pevná"]];
     D.priplatky.forEach(p=>{const c=surPocet(p),f=p.from?najdiKomp(p.from):null,tt=p.to?najdiKomp(p.to):null;
