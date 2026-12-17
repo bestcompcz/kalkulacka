@@ -1270,7 +1270,7 @@ const cena=k=>(k.akt==="novy"?Number(k.novy)||0:k.akt==="sklad"?Number(k.sklad)|
 const bezDph=x=>x/(1+D.nastaveni.vat/100);
 const sDph=x=>x*(1+D.nastaveni.vat/100);
 /* nahoru na nejbližší koncovku 400 nebo 900 → čísla ≡ 400 (mod 500) */
-/* v308 (#321): nejdřív na haléře, ať plovoucí čárka (10900.000000000002) nepřeskočí
+/* v312 (#321): nejdřív na haléře, ať plovoucí čárka (10900.000000000002) nepřeskočí
    na další koncovku nebo do dalšího pásma marže. */
 const nahalere=x=>Math.round(x*100)/100;
 function zaokrouhli(x){ return Math.ceil((nahalere(x)-400)/500)*500+400 }
@@ -1470,7 +1470,7 @@ function nactiCenyZEshopu(txt,cas){
     if(zakl===undefined)continue;
     const nova=Math.min(...kody.filter(k=>mapa[k]!==undefined).map(k=>mapa[k]));
     if(Number(s.excel)!==nova){zm.push([s.nazev,s.excel,nova]);s.excel=nova}
-    /* v308 (#321): cena každého kódu varianty, ne jen nejlevnější — jinak se
+    /* v312 (#321): cena každého kódu varianty, ne jen nejlevnější — jinak se
        změna samotného příplatku skříně na e-shop nikdy nedostane. */
     s.excelKody={};
     for(const k of kody)if(mapa[k]!==undefined)s.excelKody[k]=Math.round(mapa[k]);
@@ -2160,7 +2160,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=308;
+const VERZE=312;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2591,7 +2591,7 @@ function kodVarianty(kody,skrinNazev){
   }
   return null;
 }
-/* v308 (#321): zapíše, jakou cenu kód varianty dostal v CSV pro Shoptet. */
+/* v312 (#321): zapíše, jakou cenu kód varianty dostal v CSV pro Shoptet. */
 function poslanoKod(s,kod,c){
   if(!s.excelKody||typeof s.excelKody!=="object")s.excelKody={};
   s.excelKody[kod]=Math.round(c);
@@ -3769,7 +3769,7 @@ function rozpadSestavy(s,kod,poc,skrinNazev){
   return out;
 }
 function kOdpisu(txt){
-  const radky=csvRozdel(txt); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
+  const radky=ocistiSnimky(csvRozdel(txt)); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
   const dodChybi=[];
   /* Objednávky, ve kterých je počítač. Tam je položka bez kódu rozepsaná část
      ceny; jinde je to doúčtovaný upgrade k počítači z jiné faktury. */
@@ -5163,6 +5163,26 @@ function slijCsv(casti){
   return [hl.map(pole).join(";"),...zaznamy.map(o=>hl.map(k=>pole(hodnota(o,k))).join(";"))].join("\n");
 }
 let vyCsv=null;                        // objednávky stažené z archivu
+/* v311: náklady Heureky z heureka/denni.csv (robot heureka.yml, Heureka API).
+   V přehledu kanálů po source / medium Heureka není, takže se přidá sama jako
+   kanál „heureka / cpc“ — náklady bez DPH, konverze = objednávky změřené Heurekou. */
+let vyHeureka=null;
+function nactiHeureku(txt){
+  const L=String(txt||"").replace(/^\uFEFF/,"").split(/\r?\n/).filter(x=>x.trim());
+  if(!L.length)return null;
+  const h=L[0].split(";");
+  const iD=h.indexOf("datum"), iC=h.indexOf("naklady_bez_dph"), iO=h.indexOf("objednavky"), iN=h.indexOf("navstevy");
+  if(iD<0||iC<0)return null;
+  return L.slice(1).map(r=>{const c=r.split(";");return {den:c[iD],cena:Number(c[iC])||0,
+    obj:iO<0?null:Number(c[iO])||0,kliky:iN<0?null:Number(c[iN])||0}});
+}
+function heurekaZaObdobi(od,doD){
+  if(!vyHeureka||!od||!doD)return null;
+  const R=vyHeureka.filter(x=>x.den>=od&&x.den<=doD);
+  const dni=Math.round((Date.parse(doD+"T00:00:00Z")-Date.parse(od+"T00:00:00Z"))/86400000)+1;
+  return {cena:R.reduce((a,x)=>a+x.cena,0),obj:R.reduce((a,x)=>a+(x.obj||0),0),
+    kliky:R.reduce((a,x)=>a+(x.kliky||0),0),dni,chybi:Math.max(0,dni-R.length)};
+}
 async function vyhodnotZArchivu(){
   const st=$("#vyStav");
   if(!cloudOk()){st.textContent="Nejdřív nastav synchronizaci s cloudem v Nastavení";return}
@@ -5185,6 +5205,8 @@ async function vyhodnotZArchivu(){
       +"Pusť robota objednávek v Actions s přepínačem „Postavit měsíční soubory znovu z celého archivu“.";
     return}
   vyCsv=slijCsv(casti);
+  try{const r=await ghFetch(`https://api.github.com/repos/${c.repo}/contents/heureka/denni.csv`);
+    vyHeureka=r.ok?nactiHeureku(zBase64((await r.json()).content)):null}catch(e){vyHeureka=null}
   const poc=csvRozdel(vyCsv).length;     // víceřádková poznámka v uvozovkách nesmí zvednout počet
   renderVyhodnoceni();
   st.textContent=(chybi.length?"chybí "+chybi.join(", ")+" · ":"")+poc+" položek z archivu";
@@ -5420,6 +5442,36 @@ function jeProdejniStav(stav){
   if(!String(stav||"").trim())return true;     // starší dávky stav nenesou
   return stavJeJeden(stav,kusy);
 }
+/* v310: staré řádky téže objednávky. Archiv (mesice.py) drží položku pod klíčem
+   (objednávka, typ, kód, NÁZEV), takže po přejmenování produktu nebo změně
+   platby/dopravy v objednávce zůstane v souboru i řádek z dřívějšího snímku se
+   starým stavem. Do v309 stačil jeden takový řádek „Nevyřízená“ a celá prodaná
+   objednávka se brala jako storno (20261638 a 20261729 v týdnu 7.–13. 12.:
+   dvě PC chyběla v marži i v odpisu). Řádky posledního snímku mají všechny
+   stejný stav, takže se nechají jen ty s nejpokročilejším stavem objednávky.
+   Neznámý stav = nic se nečistí, chová se to jako dřív. */
+const STAV_PORADI=[["",0],["nevyrizena",1],["ceka se na platbu",2],["ceka - nevyplneno",2],
+  ["ceka - zamitnuto",2],["uhrazena",3],["vyrizuje se",4],["zabaleno",5],["k vyzvednuti",6],
+  ["vyrizena",7],["vyrizena - hodnoceni",8],["r",9],["r-prijato",10],["r-part",11],["r-ok",12]];
+function poradiStavu(stav){
+  if(jeStornoStav(stav))return 99;
+  const t=norm3(stav); for(const[k,n]of STAV_PORADI)if(norm3(k)===t)return n;
+  return null;
+}
+function ocistiSnimky(radky){
+  const po=new Map();
+  for(const r of radky){const c=String(r.code||"").trim(); if(!c)continue;
+    if(!po.has(c))po.set(c,new Set()); po.get(c).add(stavObjednavky(r))}
+  const nech=new Map(), stare=[];
+  for(const[c,st]of po){ if(st.size<2)continue;
+    const p=[...st].map(poradiStavu); if(p.some(x=>x==null))continue;
+    const max=Math.max(...p); nech.set(c,[...st].filter((x,i)=>p[i]===max)) }
+  if(!nech.size)return radky;
+  const out=radky.filter(r=>{const c=String(r.code||"").trim(); const k=nech.get(c);
+    if(!k)return true; const ok=k.includes(stavObjednavky(r)); if(!ok)stare.push(c); return ok});
+  ocistiSnimky.posledni=[...new Set(stare)];
+  return out;
+}
 function mimoProdej(stav){
   return jeStornoStav(stav)||!jeProdejniStav(stav);
 }
@@ -5471,7 +5523,7 @@ function dodPopis(z){
 /* Záložní marže na počítač bez nákupní ceny, bez DPH. */
 function marzeNahrady(){ const v=Number((D.nastaveni||{}).marzeNahrada); return v>0?v:3000 }
 function vyhodnotObdobi(txt,od,doData){
-  const radky=csvRozdel(txt);
+  const radky=ocistiSnimky(csvRozdel(txt));
   const storno=new Set();     // objednávky, které export označil za stornované
   const vat=VAT();            // pozor: lokální VAT by zastínil funkci VAT()
   const obj=new Map();
@@ -5569,7 +5621,9 @@ function vyhodnotObdobi(txt,od,doData){
         }
         let nk=0;
         for(const[id,q]of m)if(q>0)nk+=q*cenaKDatu(id,o.den);
-        nk+=poc*((Number(D.nastaveni.prace)||0)+(Number(D.nastaveni.windows)||0));
+        /* v310: práce ze sestavy, když má vlastní — stejně jako cena (spocti). Do v309
+           se brala globální, takže nákup u sestav s vlastní prací neseděl s cenou. */
+        nk+=poc*((Number(s.prace==null||s.prace===""?D.nastaveni.prace:s.prace)||0)+(Number(D.nastaveni.windows)||0));
         nakup+=nk;
       } else {
         const nzRad=String(r.orderItemName||"");
@@ -5691,6 +5745,11 @@ function renderVyhodnoceni(){
     d.pc+=x.pc;d.trzba+=x.trzba;d.cista+=x.cista;d.n++;dny.set(x.den,d)}
   /* Reklama. Částky z přehledu jsou bez DPH, takže se odečtou přímo od čisté marže. */
   const Rek=rozeberReklamu($("#vyReklama").value||"");
+  /* v311: Heureka z API — jen když je vložený i výpis ostatních kanálů, jinak by
+     se samotná Heureka tvářila jako celá reklama. Ruční řádek Heureky se nahradí. */
+  const Heu=heurekaZaObdobi(od,doD);
+  if(Heu&&Rek.radky.length){Rek.radky=Rek.radky.filter(x=>!/^heureka\b/i.test(x.nazev));
+    Rek.radky.push({nazev:"heureka / cpc",cena:Heu.cena,zobrazeni:null,kliky:Heu.kliky,konverze:Heu.obj,trzby:null})}
   const rek=Rek.radky.length?Rek:null;
   const rekCena=rek?rek.radky.reduce((a,x)=>a+x.cena,0):0;
   const poRek=cista-rekCena;
@@ -5704,6 +5763,7 @@ function renderVyhodnoceni(){
     kanaly:rek?rek.radky.map(x=>({nazev:x.nazev,cena:x.cena,konverze:x.konverze,kliky:x.kliky})):[]};
   stav.textContent="";
   vyst.innerHTML=`
+    ${Heu&&Rek.radky.length?`<div class="hint" style="margin:0 0 10px;font-size:12.5px">Heureka z API: <strong>${kc(Heu.cena)}</strong> bez DPH, ${Heu.kliky} prokliků, ${Heu.obj} změřených objednávek — přidáno jako <code>heureka / cpc</code>${Heu.chybi?` · <strong style="color:var(--bad)">chybí ${Heu.chybi} ${Heu.chybi===1?"den":"dní"} dat</strong>`:""}.</div>`:""}
     ${Rek.chyba&&($("#vyReklama").value||"").trim()?`<div style="background:#FDECEA;border:1px solid #F0C4BE;border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:12.5px">
       <strong>Výpis reklamy se nepodařilo přečíst</strong> — ${esc(Rek.chyba)}. Zkopíruj i řádek s názvy sloupců.</div>`:""}
     ${R.bezCeny.length?`<div style="background:#FFF8E1;border:1px solid #E7D9A8;border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:12.5px">
@@ -5743,7 +5803,7 @@ function renderVyhodnoceni(){
         ${MK.radek?`<button class="btn btn-sm btn-primary" id="mkKopiruj">Kopírovat řádek</button>`:""}
       </div>
       ${MK.radek?`<textarea id="mkRadek" readonly rows="1" wrap="off" style="width:100%;font-family:var(--mono);font-size:12px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;resize:none;overflow-x:auto">${esc(MK.radek)}</textarea>
-        <div class="muted" style="font-size:11px;margin-top:4px">datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT · ads celkem · obrat · hrubý zisk · objednávek · PC · čistý zisk · na 1 PC · náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC</div>`
+        <div class="muted" style="font-size:11px;margin-top:4px">datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT · Heureka · ads celkem · obrat · hrubý zisk · objednávek · PC · čistý zisk · na 1 PC · náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC</div>`
        :`<div class="muted">Řádek nejde sestavit — ${esc(MK.chyba)}.</div>`}
       </div>`})()}
     <div class="tbl" style="margin-bottom:12px"><table><tbody>
@@ -5818,7 +5878,7 @@ let vyCache=null;
 /* ======== řádek pro marketing ========
    Jeden řádek na týden do tabulky pro markeťáky, oddělený tabulátory, aby šel
    vložit rovnou do Google Sheets. Pořadí sloupců je dané jejich tabulkou:
-   datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT Ads · ads celkem ·
+   datum · Facebook · Google · TikTok · Sklik · Bing · ChatGPT Ads · Heureka · ads celkem ·
    obrat · hrubý zisk · objednávek · PC · čistý zisk · čistý zisk na 1 PC ·
    náklad na prodej 1 PC · zisk z obratu · hrubá marže na 1 PC.
    Hrubý zisk tady NENÍ čistá marže z kalkulačky — je to ručně zadaná marže
@@ -5829,7 +5889,8 @@ const MK_KANALY=[
   ["TikTok",/^tiktok\b/i],
   ["Sklik",/^(seznam|sklik)\b/i],
   ["Bing",/^(bing|microsoft)\b/i],
-  ["ChatGPT",/^(chatgpt|openai)\b/i]];
+  ["ChatGPT",/^(chatgpt|openai)\b/i],
+  ["Heureka",/^heureka\b/i]];          // v311, sloupec za ChatGPT (Lukáš 16. 12.)
 const mkMarzePc=()=>{ const v=Number((D.nastaveni||{}).mkMarzePc); return v>0?v:3900 };
 /* z = {od, do, obj, pc, obrat, kanaly:[{nazev,cena}], reklama?}. Kanál, který
    nejde zařadit do žádného sloupce, řádek zastaví — jinak by chyběl v součtu
@@ -8656,7 +8717,12 @@ document.addEventListener("click",e=>{
   if(t.id==="cloudUloz"||t.dataset.cloud==="uloz"){cloudUloz();return}
   if(t.dataset.smaz){
     const e=$("#"+t.dataset.smaz);
-    if(e){e.value=""; e.dispatchEvent(new Event("input",{bubbles:true})); e.focus()}
+    /* Hledání ve Skladu, Komponentách, Sestavách a Nákupech se aplikuje
+       v posluchači změn (Enter / opuštění pole), ne při psaní. Křížek proto
+       musí poslat i change — jinak se pole vyprázdní, ale filtr zůstane
+       (v309, nahlášeno 16. 12. v Nákupech). */
+    if(e){e.value=""; e.dispatchEvent(new Event("input",{bubbles:true}));
+      e.dispatchEvent(new Event("change",{bubbles:true})); e.focus()}
     return}
   if(t.dataset.prevez){prevezZExterniho(t.dataset.prevez);return}
   if(t.id==="cloudVrat"){vratZalohu();return}
