@@ -713,7 +713,7 @@ tr.unused td{background:#FEFCFB}
           <div><div class="muted" style="font-size:11.5px">Veřejný repozitář</div>
             <input type="text" id="cenikRepo" placeholder="bestcompcz/kalkulacka" style="width:200px"></div>
           <div><div class="muted" style="font-size:11.5px">Heslo k šifrování</div>
-            <input type="text" id="cenikHeslo" placeholder="dlouhé a náhodné" style="width:200px"></div>
+            <input type="password" autocomplete="new-password" id="cenikHeslo" placeholder="dlouhé a náhodné" style="width:200px"></div>
           <button class="btn btn-sm" id="cenikGen" title="Vyrobí náhodné heslo přímo tady — nemusí nikam cestovat">Vygenerovat</button>
           <button class="btn btn-sm" id="cenikPublikuj">Publikovat ceník teď</button>
         </div>
@@ -1770,7 +1770,7 @@ function buildSetCard(s){
       <input type="text" value="${esc(s.nazev)}" data-sn="${s.id}">
       <input type="text" value="${esc(s.kod||"")}" data-sk="${s.id}" placeholder="kód setu, např. S619" style="max-width:150px;font-size:12.5px">
       <input type="text" value="${esc(s.url||"")}" data-su="${s.id}" placeholder="URL na e-shopu" style="max-width:170px;font-size:12px;color:var(--ink-3)">
-      ${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
+      ${trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
       <span style="flex:1"></span>
       <button class="btn btn-sm" data-spec="${s.id}" title="Vypsat konkrétní komponenty pro zákazníka">Specifikace</button>
       <button class="btn btn-sm btn-primary" data-exps="${s.id}" title="Stáhne CSV jen za tenhle set">Stáhnout ↓ pro Shoptet</button>
@@ -1869,6 +1869,7 @@ function trhStary(){
 }
 const trhObchody=()=>Object.entries((TRH&&TRH.akt&&TRH.akt.obchody)||{});
 const trhSkladem=p=>/skladem/i.test(p.dostupnost||"")&&!/vyprod|out of stock|není/i.test(p.dostupnost||"");
+/* v316 (#360 N2): jen https odkazy; platí pro všechny href z dat (url, odkaz), javascript: se nevykreslí. */
 const trhUrlOk=u=>/^https:\/\/[^\s"'<>]+$/.test(String(u||""));
 const trhCislo=x=>Math.round(Number(x)||0).toLocaleString("cs-CZ");
 const trhGb=x=>!x?"?":Number(x)>=1000?(Number(x)/1000).toLocaleString("cs-CZ")+" TB":x+" GB";
@@ -2053,7 +2054,7 @@ function buildCard(s){
           style="max-width:230px;font-size:12.5px">
         <input type="text" value="${esc(s.url||"")}" data-su="${s.id}" placeholder="URL na e-shopu"
           style="max-width:170px;font-size:12px;color:var(--ink-3)">
-        ${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
+        ${trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
         ${s.drzena!=null?`<span class="band" style="background:#C0392B;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:5px"
           title="${s.drzenaBezna!=null?`Sleva ${kc(s.drzena)} z přeškrtnuté běžné ceny ${kc(s.drzenaBezna)}. `:""}Cena, kterou chceš mít na e-shopu; ostatní varianty se posunou o stejný rozdíl. Posílá se ze Změn cen ↓ a ze Stáhnout vše — Export cen celého katalogu tuhle sestavu vynechá.">držím
           <input type="number" value="${s.drzena}" data-drzc="${s.id}"
@@ -2161,7 +2162,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=315;
+const VERZE=316;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3436,7 +3437,7 @@ function renderNakupy(){
           placeholder="mimo ceník — piš pro hledání" title="${esc(n.komp&&K.find(x=>x.id===n.komp)?K.find(x=>x.id===n.komp).kat+" · "+K.find(x=>x.id===n.komp).nazev:"")}">
       </div></td>
       <td><div class="row" style="gap:4px"><input type="text" value="${esc(n.popis||"")}" data-nn="${n.id}" data-nf="popis" placeholder="přesný název z faktury" title="${esc(n.popis||"")}">
-        ${n.odkaz?`<a href="${esc(n.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}</div></td>
+        ${trhUrlOk(n.odkaz)?`<a href="${esc(n.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}</div></td>
       <td><input type="text" value="${esc(n.dodavatel||"")}" data-nn="${n.id}" data-nf="dodavatel"
         style="${stylDodavatele(n.dodavatel)}" title="${esc(n.dodavatel||"")}"></td>
       <td class="r"><input type="number" class="px" value="${n.ks??""}" data-nn="${n.id}" data-nf="ks"></td>
@@ -5058,7 +5059,7 @@ function zobrazKosikNahled(pol){
         <input type="text" value="${esc(x.popis||"")}" data-ki="${i}" data-kf="popis"
           title="Přesný název, který se uloží do nákupu — z něj se pak berou konkrétní modely"
           style="width:100%;font-size:11.5px">
-        ${x.odkaz?`<a href="${esc(x.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}
+        ${trhUrlOk(x.odkaz)?`<a href="${esc(x.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}
       </div></td>
       <td><input type="date" value="${esc(x.datum||new Date().toISOString().slice(0,10))}" data-ki="${i}" data-kf="datum" style="font-size:11.5px;min-width:0"></td>
       <td><input type="text" list="kompList" value="${esc(x.komp?x.kompNazev:"")}"
@@ -7040,7 +7041,7 @@ function renderNab(){
           style="${stylDodavatele(r.dodavatel)};font-size:11px">
         <input type="text" value="${esc(r.odkaz||"")}" data-nr="${r.id}" data-nf="odkaz" placeholder="odkaz"
           style="flex:1;font-size:11px;min-width:40px">
-        ${r.odkaz?`<a href="${esc(r.odkaz)}" target="_blank" rel="noopener" title="Otevřít" style="text-decoration:none;font-size:14px">↗</a>`:""}</div>`}</td>
+        ${trhUrlOk(r.odkaz)?`<a href="${esc(r.odkaz)}" target="_blank" rel="noopener" title="Otevřít" style="text-decoration:none;font-size:14px">↗</a>`:""}</div>`}</td>
       <td class="r"><button class="icon-x" data-delnr="${r.id}">×</button></td></tr>`}).join("")
       ||`<tr><td colspan="10" style="padding:22px;text-align:center;color:var(--ink-3)">Vlož poptávku a klikni na Rozebrat.</td></tr>`}
   </tbody></table></div>
@@ -7437,7 +7438,7 @@ function renderPripravene(){
           ${skr?`<span class="hgpu">${esc(skr.nazev)}</span>`:""}
           <span class="hdetail">${strucne}</span>
         </div>
-        ${s&&s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="band"
+        ${s&&trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="band"
           style="background:#EAF0FB;color:#2C4C86;font-weight:700;text-decoration:none"
           title="Otevřít sestavu na e-shopu" data-stop="1">↗</a>`:""}
         ${pocPr?`<span class="band" style="background:#EAF0FB;color:#2C4C86;font-weight:700"
