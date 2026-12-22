@@ -558,7 +558,7 @@ tr.unused td{background:#FEFCFB}
 
   <div class="card" id="esOstatni" hidden style="margin-top:12px;border-color:#F0D9A8;background:#FEF8EC">
     <div class="row" style="margin-bottom:6px"><strong>Ostatní pohyby Essoxu</strong>
-      <span class="muted" style="font-size:12px">Poplatky, provize a avíza, která nepatří k žádné smlouvě. Až je dohledáš v portálu, odklikni je.</span></div>
+      <span class="muted" style="font-size:12px">Provize a poplatky, které nepatří k žádné smlouvě. Ve výpisu pro účetní jsou taky (žlutě). Až je dohledáš v portálu, odklikni je — tady zmizí, ve výpisu zůstanou.</span></div>
     <div class="tbl"><table><thead><tr>
       <th style="width:88px">Datum</th><th style="width:96px">Částka</th><th style="width:104px">VS</th>
       <th style="width:150px">Protistrana</th><th>Zpráva</th><th style="width:40px"></th></tr></thead><tbody id="esOstBody"></tbody></table></div>
@@ -1271,8 +1271,11 @@ const cena=k=>(k.akt==="novy"?Number(k.novy)||0:k.akt==="sklad"?Number(k.sklad)|
 const bezDph=x=>x/(1+D.nastaveni.vat/100);
 const sDph=x=>x*(1+D.nastaveni.vat/100);
 /* nahoru na nejbližší koncovku 400 nebo 900 → čísla ≡ 400 (mod 500) */
-function zaokrouhli(x){ return Math.ceil((x-400)/500)*500+400 }
-function stovky(x){ return Math.ceil(x/100)*100 }
+/* v314 (#321): nejdřív na haléře, ať plovoucí čárka (10900.000000000002) nepřeskočí
+   na další koncovku nebo do dalšího pásma marže. */
+const nahalere=x=>Math.round(x*100)/100;
+function zaokrouhli(x){ return Math.ceil((nahalere(x)-400)/500)*500+400 }
+function stovky(x){ return Math.ceil(nahalere(x)/100)*100 }
 
 function najdiKomp(id){
   for(const arr of Object.values(D.komponenty)){const k=arr.find(k=>k.id===id);if(k)return k}
@@ -1468,6 +1471,10 @@ function nactiCenyZEshopu(txt,cas){
     if(zakl===undefined)continue;
     const nova=Math.min(...kody.filter(k=>mapa[k]!==undefined).map(k=>mapa[k]));
     if(Number(s.excel)!==nova){zm.push([s.nazev,s.excel,nova]);s.excel=nova}
+    /* v314 (#321): cena každého kódu varianty, ne jen nejlevnější — jinak se
+       změna samotného příplatku skříně na e-shop nikdy nedostane. */
+    s.excelKody={};
+    for(const k of kody)if(mapa[k]!==undefined)s.excelKody[k]=Math.round(mapa[k]);
     const pc=kody.map(k=>pary[k]).find(Boolean);
     if(pc)s.pairCode=pc;
     const hl=kody.slice().sort((a,b)=>(mapa[a]??1e9)-(mapa[b]??1e9))[0];
@@ -2154,7 +2161,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=313;
+const VERZE=315;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2585,6 +2592,22 @@ function kodVarianty(kody,skrinNazev){
   }
   return null;
 }
+/* v314 (#321): zapíše, jakou cenu kód varianty dostal v CSV pro Shoptet. */
+function poslanoKod(s,kod,c){
+  if(!s.excelKody||typeof s.excelKody!=="object")s.excelKody={};
+  s.excelKody[kod]=Math.round(c);
+}
+/* Kódy variant, jejichž cena na e-shopu (z posledního načtení exportu nebo
+   odeslání) nesedí s tím, co by kalkulačka poslala. Bez načteného exportu nic. */
+function variantyRozesle(s,V,kody,nova,vypocet){
+  if(!s.excelKody||typeof s.excelKody!=="object")return [];
+  const posun=vypocet!=null?(nova-vypocet):0;
+  return kody.filter(kod=>{
+    const st=s.excelKody[kod]; if(st==null||st==="")return false;
+    const v=variantaProKod(s,V,kod); if(!v)return false;
+    return Math.round(v.cenaProdej+posun)!==Number(st);
+  });
+}
 function zmenyCen(){
   const out=[];
   for(const s of D.sestavy){
@@ -2618,9 +2641,11 @@ function zmenyCen(){
     const lvlStary=(s.kategorie||[]).find(jeLevel);
     const lvlNovy=LEVELY.find(([lim])=>nova<=lim)[1];
     const spatnyLevel=!!lvlStary&&!levelSedi(s.kategorie,lvlNovy);
-    if(stara===null||nova!==stara||spatnyLevel)
+    const varRoz=variantyRozesle(s,V,kody,nova,vypocet);
+    if(stara===null||nova!==stara||spatnyLevel||varRoz.length)
       out.push({s,kody,kodZakl,stara,nova,vypocet,drzena:s.drzena!=null,
-        jenLevel:stara===nova&&spatnyLevel});
+        jenLevel:stara===nova&&spatnyLevel,varRoz,
+        jenVarianty:stara===nova&&!spatnyLevel&&varRoz.length>0});
   }
   return out.sort((a,b)=>Math.abs((b.nova-(b.stara??b.nova)))-Math.abs((a.nova-(a.stara??a.nova))));
 }
@@ -2748,7 +2773,7 @@ function zobrazZmenyCen(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${zmenaLvl?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table>
     <p class="hint" style="margin:10px 0 0">Sestavy se žlutým pozadím nemají načtenou cenu z e-shopu —
@@ -2791,7 +2816,7 @@ function zobrazExportVse(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${meniLevel(x.s,x.nova)?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table></div>
     ${L.some(x=>x.stara===null)?`<p class="hint" style="margin:6px 0 0">Žluté řádky nemají načtenou cenu z e-shopu — dej <em>Načíst ↑ z e-shopu do kalkulačky</em>, ať je s čím porovnávat.</p>`:""}`
@@ -6559,7 +6584,7 @@ function vsePotvrd(csvTaky,vseSoubory){
     const rows=[["code","pairCode","price"]]; let n=0;
     A.sest.forEach((g,i)=>{
       if(r.drzet.has(i))return;
-      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);n++}
+      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);poslanoKod(g.s,rd.kod,rd.po);n++}
       g.s.excel=g.nejPo;                    // od teď porovnávám proti tomu, co jsem opravdu poslal
     });
     if(n){
@@ -6582,7 +6607,8 @@ function vsePotvrd(csvTaky,vseSoubory){
       for(const kod of x.kody){
         if(uzMam.has(kod))continue;
         const v=variantaProKod(x.s,V,kod);
-        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]); nd++;
+        const cD=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round(cD))]); poslanoKod(x.s,kod,cD); nd++;
       }
       x.s.excel=x.nova;
       if(x.s.drzena!=null)x.s.drzena=x.nova;
@@ -8051,7 +8077,7 @@ document.addEventListener("click",e=>{
       +"\n\nVrátit to nejde."))return;
     for(const[c,a]of Object.entries(D.komponenty)){const i=a.findIndex(x=>x.id===t.dataset.del);if(i>=0){a.splice(i,1);break}}
     renderAll(); toast("Komponenta smazána")}
-  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"sklad",dod:""});renderAll()}
+  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"auto",dod:""});renderAll()}
   if(t.dataset.delcat){if(confirm(`Smazat kategorii ${t.dataset.delcat} i s komponentami?`)){delete D.komponenty[t.dataset.delcat];renderAll()}}
   if(t.id==="sortAll"){serad(D);renderAll();toast("Seřazeno")}
   if(t.id==="addCat"){const n=$("#newCat").value.trim();if(n&&!D.komponenty[n]){D.komponenty[n]=[];$("#newCat").value="";renderAll()}}
@@ -8225,7 +8251,7 @@ document.addEventListener("click",e=>{
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
         const cenaK=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]);
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]); poslanoKod(x.s,kod,cenaK);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLvl);
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8283,7 +8309,8 @@ document.addEventListener("click",e=>{
       const posun=x.vypocet!=null?(x.nova-x.vypocet):0;
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]);
+        const cX=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cX))]); poslanoKod(x.s,kod,cX);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLevel(x.nova));
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8307,7 +8334,7 @@ document.addEventListener("click",e=>{
       for(const kod of kody){
         const v=variantaProKod(s,V,kod);
         const cenaK=Math.round(v?v.cenaProdej:c.prodej);
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]);
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK);
         if(nej===null||cenaK<nej)nej=cenaK;
       }
       if(nej!==null){s.excel=nej;sest++}
@@ -8600,7 +8627,7 @@ document.addEventListener("click",e=>{
     $("#modal").hidden=true;modelyId=null;renderKomp();renderSklad();persist();toast("Uloženo")}
   if(t.id==="pdCloud"){nactiProdejeZCloudu();return}
   const eo=e.target.closest("[data-esost]");
-  if(eo){D.essoxOstatni=(D.essoxOstatni||[]).filter(x=>String(x.id)!==eo.dataset.esost);
+  if(eo){for(const x of D.essoxOstatni||[])if(String(x.id)===eo.dataset.esost)x.dohledano=true;
     renderEssox();persist();return}
   if(t.id==="dodOk"){ulozDodatecne();return}
   if(t.id==="dodZrus"){dodEdit=null;$("#modal").hidden=true;return}
@@ -8656,7 +8683,7 @@ document.addEventListener("click",e=>{
           if(chK){zmenaLevelu=false; if(!stopK.some(y=>y.s===s))stopK.push({s,nazev:s.nazev,duvod:chK})}
           if(zmenaLevelu)lv++;
         }
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]); n++;
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK); n++;
         if(zaklCena===null||cenaK<zaklCena)zaklCena=cenaK;
         if(kat.length&&zmenaLevelu){ rowsK.push([kod,pairProKod(kod,s),...kat]);
           if(kat.length>KATmaxZmen)KATmaxZmen=kat.length }
@@ -8912,6 +8939,27 @@ const esZrusena=s=>ES_ZRUSENO.test(String(s.stav||"")+" "+String(s.pozn2||""));
    účetní nepatří a faktura k ní nepatří taky ne. Filip Gabriel si místo Essoxu
    vzal Home Credit, takže faktura 30 479 Kč s touhle smlouvou nesouvisí. */
 const esNerealizovana=s=>esZrusena(s)&&!(s.platby||[]).length;
+/* Kolik přímé platby už je zapsané — z účtu (prima) i zaplacené jinak (jinak). */
+const esPrimaZaplaceno=s=>(s.platby||[]).filter(p=>p.typ==="prima"||p.typ==="jinak").reduce((a,p)=>a+p.castka,0);
+/* Přímá platba bez čísla smlouvy i bez známého VS objednávky (v312). Fio u převodu
+   píše jméno plátce, takže ji poznáme podle příjmení a přesné částky přímé platby.
+   Do v311 se taková platba spárovala jen při současně načtených fakturách téhož
+   měsíce (přes VS objednávky). Bere se jen jednoznačná shoda. */
+function esPodleJmena(t,smlouvy){
+  const kdo=esKlic((t.protistrana||"")+" "+(t.zprava||""));
+  if(!kdo)return null;
+  const kand=[];
+  for(const s of smlouvy){
+    const pp=Number(s.primaPlatba)||0;
+    if(pp<=0||esNerealizovana(s))continue;
+    if(Math.abs(t.castka-pp)>=1||esPrimaZaplaceno(s)>=pp)continue;
+    const tok=esKlic(s.klient).split(" ").filter(x=>x.length>2);
+    const prijmeni=tok[tok.length-1];
+    if(!prijmeni||!kdo.split(" ").includes(prijmeni))continue;
+    const d=(new Date(t.datum)-new Date(s.datum))/864e5;
+    if(!(d>=-30&&d<=60))continue;
+    kand.push(s)}
+  return kand.length===1?kand[0]:null}
 
 /* --------- parsery vstupních souborů --------- */
 /* csvRozdel() z Prodejů bere hlavičku z prvního řádku — výpis Essoxu i výpis
@@ -9040,7 +9088,7 @@ function esZpracuj(){
     }
     /* VS faktury (= číslo objednávky) doplníme i k faktuře přiřazené dřív nebo ručně */
     if(s.faktura){
-      if(!s.vsObj){const f=faktury.find(x=>x.cislo===s.faktura);if(f&&f.vs)s.vsObj=f.vs}
+      if(!s.vsObj){const f=faktury.find(x=>x.cislo===s.faktura);if(f&&f.vs){s.vsObj=f.vs;s._novyVs=true}}
       continue}
     const f=esNajdiFakturu(s,faktury);
     if(f)Object.assign(s,f,{_novaFaktura:true});
@@ -9071,6 +9119,9 @@ function esZpracuj(){
     const vs=t.vs||vratky.get(t.id)||"";
     let s=vs?mapa.get(vs):null;
     if(!s&&vs&&t.castka>0&&!esOdEssoxu(t))s=poObj.get(vs)||null;   // přímá platba s VS objednávky
+    let podleJmena=false;
+    if(!s&&t.castka>0&&!t._cekal&&!esOdEssoxu(t)&&!esSmlouvaVs(vs,pref)){
+      s=esPodleJmena(t,[...mapa.values()]);podleJmena=!!s}
     if(!s){
       if(esSmlouvaVs(vs,pref)||t._cekal)cekajici.push({...t,vs});
       else if(!t.vs&&esOdEssoxu(t))ostatni.push(t);
@@ -9080,7 +9131,8 @@ function esZpracuj(){
     if((s.platby||[]).some(p=>p.id===t.id))continue;      // už zapsaná, nepočítat dvakrát
     const typ=t.castka<0?(esOdEssoxu(t)?"vratkaEssox":"vratkaKlient"):(esOdEssoxu(t)?"essox":"prima");
     const p={id:t.id,datum:t.datum,castka:t.castka,typ};
-    s.platby.push(p); nove.push({...p,vs:s.vs,smlouva:s});
+    if(podleJmena)p.podle="jmeno";
+    s.platby.push(p); nove.push({...p,vs:s.vs,vsPlatby:vs,smlouva:s});
   }
   for(const s of mapa.values())s.platby.sort((a,b)=>String(a.datum).localeCompare(String(b.datum)));
   nove.sort((a,b)=>String(a.datum).localeCompare(String(b.datum)));
@@ -9089,16 +9141,16 @@ function esZpracuj(){
 
 function esZapis(){
   if(!esCache)return;
-  D.essox=esCache.smlouvy.map(({_ulozena,_nova,_novaFaktura,...s})=>s)
+  D.essox=esCache.smlouvy.map(({_ulozena,_nova,_novaFaktura,_novyVs,...s})=>s)
     .sort((a,b)=>String(b.datum).localeCompare(String(a.datum)));
   D.essoxCekajici=esCache.cekajici.map(({_cekal,...t})=>t);
   /* Starší měsíce zůstávají, dokud je Lukáš neodklikne jako dohledané. */
   const ost=new Map((D.essoxOstatni||[]).map(t=>[t.id,t]));
-  for(const t of esCache.ostatni)ost.set(t.id,{...t});
+  for(const t of esCache.ostatni)if(!ost.has(t.id))ost.set(t.id,{...t});
   D.essoxOstatni=[...ost.values()].sort((a,b)=>String(b.datum).localeCompare(String(a.datum)));
-  const n=esCache.nove.length, f=esCache.smlouvy.filter(s=>s._novaFaktura).length; esCache=null; esVstup={smlouvy:null,banka:null,faktury:null,nazvy:{}};
+  const n=esCache.nove.length, f=esCache.smlouvy.filter(s=>s._novaFaktura).length, v=esCache.smlouvy.filter(s=>s._novyVs).length; esCache=null; esVstup={smlouvy:null,banka:null,faktury:null,nazvy:{}};
   renderEssox(); persist();
-  toast(n||f?`Zapsáno: ${n} plateb, ${f} faktur`:"Nic nového k zapsání");
+  toast(n||f||v?`Zapsáno: ${n} plateb, ${f} faktur`+(v?`, ${v}× VS objednávky`:""):"Nic nového k zapsání");
 }
 
 /* --------- řádky přehledu pro účetní --------- */
@@ -9113,9 +9165,14 @@ function esShoda(s){
       +(rozdil?`<div class="muted" style="font-size:11px">faktura ${kc(c)} ≠ smlouva ${kc(p)}</div>`:"");
   return "ok";
 }
-const ES_TYP={prima:"přímá platba",essox:"doplatek od Essoxu",
+const ES_TYP={prima:"přímá platba",jinak:"přímá platba mimo účet",essox:"doplatek od Essoxu",
   essoxCela:"splátky celá částka od Essoxu",
   vratkaEssox:"vratka Essoxu (storno smlouvy)",vratkaKlient:"vratka klientovi"};
+function esPopisOstatni(t){
+  const zakl=t.castka>0?"provize Essoxu za splátky (přijatá)":"provize Essoxu za rozloženou platbu (zaplacená)";
+  const z=String(t.zprava||"").split(" | ").map(x=>x.trim())
+    .filter(x=>x&&!/^essox s\.?r\.?o\.?$/i.test(x)&&x!==t.protistrana);
+  return z.length?`${zakl} — ${[...new Set(z)].join(" | ")}`:zakl}
 function esRadky(obdobi){
   const out=[];
   for(const s of D.essox||[])for(const p of s.platby||[]){
@@ -9123,7 +9180,16 @@ function esRadky(obdobi){
     const typ=p.typ==="essox"&&!s.primaPlatba?"essoxCela":p.typ;
     out.push({id:p.id,datum:p.datum,castka:p.castka,faktura:s.faktura||"",
       fakturaCastka:s.fakturaCastka||s.cena,klient:s.klient,vs:s.vs,
-      pozn:p.pozn||ES_TYP[typ]||"",jistota:s.jistota,smlouva:s});
+      pozn:p.pozn||ES_TYP[typ]||"",typ:p.typ,jistota:s.jistota,smlouva:s});
+  }
+  /* Provize a poplatky Essoxu (v313, Lukáš 17. 12.): účetní je má vidět ve
+     stejném výpisu, ať ví, co je který pohyb na účtu. Přijatá = provize za
+     splátky, zaplacená = provize Essoxu za rozloženou platbu. Ke smlouvě ani
+     faktuře nepatří. */
+  for(const t of D.essoxOstatni||[]){
+    if(obdobi&&String(t.datum).slice(0,7)!==obdobi)continue;
+    out.push({id:t.id,datum:t.datum,castka:t.castka,faktura:"",fakturaCastka:null,
+      klient:"ESSOX s.r.o.",vs:t.vs||"",pozn:t.pozn||esPopisOstatni(t),typ:"ostatni"});
   }
   return out.sort((a,b)=>String(a.datum).localeCompare(String(b.datum))||String(a.id).localeCompare(String(b.id)))}
 function esStav(s){
@@ -9179,7 +9245,7 @@ function renderEssox(){
           <td class="num" style="${p.castka<0?"color:var(--bad)":""}">${kc(p.castka)}</td>
           <td>${esc(s.klient)}</td><td class="num">${esc(s.vs)}</td>
           <td class="num">${s.faktura?esc(s.faktura):`<span style="color:var(--bad)">nenalezena</span>`}</td>
-          <td>${ES_TYP[typ]||""}</td>
+          <td>${ES_TYP[typ]||""}${p.podle==="jmeno"?`<div style="color:var(--signal);font-size:11px">podle jména a částky (VS ${esc(p.vsPlatby||"—")}) — zkontroluj</div>`:""}</td>
           <td>${esShoda(s)}</td></tr>`}).join("");
       const fakRows=esCache.smlouvy.filter(s=>s._novaFaktura&&!esCache.nove.some(p=>p.vs===s.vs)).map(s=>
         `<tr><td class="num">${esCz(s.datum)}</td><td class="num muted">—</td><td>${esc(s.klient)}</td>
@@ -9204,7 +9270,10 @@ function renderEssox(){
       $("#esNahledBody").innerHTML=(rows+fakRows+nereRows+ostRows)||`<tr><td colspan="7" style="padding:18px;text-align:center;color:var(--ink-3)">Nic nového — všechno už je zapsané.</td></tr>`;
       const nov=esCache.smlouvy.filter(s=>s._nova).length;
       const fak=esCache.smlouvy.filter(s=>s._novaFaktura).length;
+      const vso=esCache.smlouvy.filter(s=>s._novyVs).length;
       $("#esNahledStav").innerHTML=`Nových plateb <strong>${esCache.nove.length}</strong> · nových smluv <strong>${nov}</strong>`
+        +(vso?` · doplněný VS objednávky <strong>${vso}</strong>`:"")
+        +` · <span style="color:var(--accent)">do dat se zapíše až tlačítkem Zapsat do dat</span>`
         +(fak?` · doplněných faktur <strong>${fak}</strong>`:"")
         +(esCache.cekajici.length?` · <span style="color:var(--signal)">bez smlouvy ${esCache.cekajici.length}</span>`:"")
         +(esCache.ostatni.length?` · ostatní pohyby ${esCache.ostatni.length}`:"");
@@ -9213,25 +9282,29 @@ function renderEssox(){
 
   /* přehled pro účetní */
   const radky=esRadky(esObdobi);
-  $("#esBody").innerHTML=radky.map(r=>`<tr>
+  $("#esBody").innerHTML=radky.map(r=>`<tr${r.typ==="ostatni"?' style="background:#FEF8EC"':""}>
     <td class="num">${esCz(r.datum)}</td>
     <td class="num" style="${r.castka<0?"color:var(--bad)":""}">${kc(r.castka)}</td>
-    <td class="num">${kc(r.fakturaCastka)}</td>
-    <td class="num">${r.faktura?esc(r.faktura):`<span style="color:var(--bad)">—</span>`}</td>
+    <td class="num">${r.typ==="ostatni"?`<span class="muted">—</span>`:kc(r.fakturaCastka)}</td>
+    <td class="num">${r.faktura?esc(r.faktura):r.typ==="ostatni"?`<span class="muted">—</span>`:`<span style="color:var(--bad)">—</span>`}</td>
     <td>${esc(r.klient)}</td>
     <td class="num">${esc(r.vs)}</td>
-    <td><input type="text" data-espozn="${esc(r.id)}" value="${esc(r.pozn)}" style="width:100%"></td>
+    <td><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="text" data-espozn="${esc(r.id)}" value="${esc(r.pozn)}" style="width:100%">${
+      r.typ==="jinak"?`<button class="btn btn-sm" data-esjinakdel="${esc(r.id)}" title="smazat ručně zapsanou platbu">×</button>`:""}</div></td>
   </tr>`).join("")||`<tr><td colspan="7" style="padding:26px;text-align:center;color:var(--ink-3)">${(D.essox||[]).length?"V tomhle období nepřišla žádná platba.":"Zatím žádná data — přetáhni sem soubory."}</td></tr>`;
 
-  const prijato=radky.filter(r=>r.castka>0).reduce((a,r)=>a+r.castka,0);
-  const vraceno=radky.filter(r=>r.castka<0).reduce((a,r)=>a+r.castka,0);
+  const rSml=radky.filter(r=>r.typ!=="ostatni"), rOst=radky.filter(r=>r.typ==="ostatni");
+  const prijato=rSml.filter(r=>r.castka>0).reduce((a,r)=>a+r.castka,0);
+  const vraceno=rSml.filter(r=>r.castka<0).reduce((a,r)=>a+r.castka,0);
+  const provize=rOst.reduce((a,r)=>a+r.castka,0);
   /* do období patří smlouva uzavřená v tom měsíci i starší smlouva, ke které
      v tom měsíci přišla platba — jinak by řádek v přehledu neměl svůj protějšek */
   const sml=(D.essox||[]).filter(s=>!esObdobi||String(s.datum).slice(0,7)===esObdobi
     ||(s.platby||[]).some(p=>String(p.datum).slice(0,7)===esObdobi));
   const potiz=sml.filter(s=>{const v=esStav(s);return v.cls!=="ok"&&v.cls!=="off"}).length;
-  $("#esSum").innerHTML=`<div><div class="muted" style="font-size:11.5px">Plateb</div><div class="price" style="font-size:20px">${radky.length}</div></div>
+  $("#esSum").innerHTML=`<div><div class="muted" style="font-size:11.5px">Plateb</div><div class="price" style="font-size:20px">${rSml.length}</div></div>
     <div><div class="muted" style="font-size:11.5px">Přijato</div><div class="price">${kc(prijato)}</div></div>
+    ${rOst.length?`<div><div class="muted" style="font-size:11.5px">Provize Essox (${rOst.length}×, netto)</div><div class="price" style="font-size:20px;${provize<0?"color:var(--bad)":""}">${kc(provize)}</div></div>`:""}
     ${vraceno?`<div><div class="muted" style="font-size:11.5px">Vratky</div><div class="price" style="font-size:20px;color:var(--bad)">${kc(vraceno)}</div></div>`:""}
     <div><div class="muted" style="font-size:11.5px">Smluv</div><div class="price" style="font-size:20px">${sml.filter(s=>!esNerealizovana(s)).length}</div></div>
     <div><div class="muted" style="font-size:11.5px">Nedořešeno</div><div class="price" style="font-size:20px;color:${potiz+(D.essoxCekajici||[]).length?"var(--bad)":"var(--ok)"}">${potiz+(D.essoxCekajici||[]).length}</div></div>`;
@@ -9248,7 +9321,13 @@ function renderEssox(){
       <td class="num">${kc(s.uver)}</td>
       <td class="num">${kc(v.sum)}</td>
       <td style="color:${barva};font-weight:600"${s.pozn2||s.stav?` title="${esc((s.stav||"")+(s.pozn2?" — "+s.pozn2:""))}"`:""}>${v.txt}${
-        s.pozn2?`<div class="muted" style="font-weight:400;font-size:11px">${esc(s.pozn2)}</div>`:""}</td>
+        s.pozn2?`<div class="muted" style="font-weight:400;font-size:11px">${esc(s.pozn2)}</div>`:""}${
+        (()=>{const c=esCache&&esCache.smlouvy.find(x=>x.vs===s.vs);if(!c)return "";const t=esStav(c).txt;
+          return t!==v.txt?`<div style="color:var(--accent);font-weight:400;font-size:11px">po zapsání: ${t}</div>`:""})()}${
+        Number(s.primaPlatba)>0&&v.rozdil<0&&esPrimaZaplaceno(s)<Number(s.primaPlatba)
+          &&!(esCache&&esCache.smlouvy.some(x=>x.vs===s.vs&&esPrimaZaplaceno(x)>=Number(s.primaPlatba)))
+          ?`<div><button class="btn btn-sm" data-esjinak="${esc(s.vs)}" style="margin-top:3px;font-weight:400"
+             title="Přímá platba nepřišla na účet (kartou přes Comgate, hotově…) — zapsat ji ručně">zaplaceno jinak</button></div>`:""}</td>
       <td><input type="text" data-esfa="${esc(s.vs)}" value="${esc(s.faktura||"")}" placeholder="číslo faktury"
           style="width:92px" class="num">${s.jistota==="kontrola"?` <span title="Faktura dohledaná s nižší jistotou, zkontroluj" style="color:var(--signal)">!</span>`:""}</td>
     </tr>`}).join("")||`<tr><td colspan="9" style="padding:22px;text-align:center;color:var(--ink-3)">Žádná smlouva v tomhle období.</td></tr>`;
@@ -9256,14 +9335,14 @@ function renderEssox(){
   /* ostatní essoxové pohyby */
   const ost=$("#esOstatni");
   if(ost){
-    const l=D.essoxOstatni||[];
+    const l=(D.essoxOstatni||[]).filter(x=>!x.dohledano);
     ost.hidden=!l.length;
     if(l.length)$("#esOstBody").innerHTML=l.map(t=>`<tr>
       <td class="num">${esCz(t.datum)}</td>
       <td class="num" style="${t.castka<0?"color:var(--bad)":""}">${kc(t.castka)}</td>
       <td class="num">${esc(t.vs||"—")}</td><td>${esc(t.protistrana||"")}</td>
       <td style="font-size:12px">${esc(t.zprava||"")}</td>
-      <td><button class="btn btn-sm" data-esost="${esc(t.id)}" title="dohledáno, zahodit">×</button></td></tr>`).join("");
+      <td><button class="btn btn-sm" data-esost="${esc(t.id)}" title="dohledáno — skrýt tady, ve výpisu pro účetní zůstane">×</button></td></tr>`).join("");
   }
   /* čekající platby */
   const cek=$("#esCekajici");
@@ -9301,7 +9380,8 @@ function esNactiSoubor(f){
          k už uloženým smlouvám. */
       esZpracuj();
       renderEssox();
-      toast(`Načteno: ${f.name}`);
+      const nn=esCache?esCache.nove.length:0;
+      toast(nn?`Načteno: ${f.name} — ${nn} nových plateb čeká v náhledu, potvrď Zapsat do dat`:`Načteno: ${f.name}`);
     }catch(e){toast(e.message||"Soubor se nepodařilo přečíst")}
   };
   rd.onerror=()=>toast("Soubor se nepodařilo přečíst");
@@ -9391,11 +9471,35 @@ document.addEventListener("DOMContentLoaded",()=>{
 document.addEventListener("click",e=>{
   const t=e.target;
   if(t.id==="esZapsat")esZapis();
+  /* Přímá platba, která na účet nepřišla (v312): kartou přes Comgate jde ve
+     společné výplatě, hotově vůbec — do v311 zůstala taková smlouva „chybí“
+     natrvalo. Zapíše se jako platba typu jinak. */
+  if(t.dataset&&t.dataset.esjinak!==undefined){
+    const s=(D.essox||[]).find(x=>x.vs===t.dataset.esjinak);if(!s)return;
+    const castka=Math.round(Number(s.primaPlatba)-esPrimaZaplaceno(s));if(castka<=0)return;
+    const dat=prompt(`${s.klient} — přímá platba ${kc(castka)} zaplacená mimo účet.\n\nDatum platby (d.m.rrrr):`,esCz(s.datum));
+    if(dat===null)return;
+    const datum=esDatumCz(dat);if(!datum){toast("Datum nepoznávám, napiš ho jako 18.10.2026");return}
+    const pozn=prompt("Jak zaplatil? Poznámka jde do přehledu pro účetní.","přímá platba kartou – Comgate");
+    if(pozn===null)return;
+    const p={id:`rucne-${s.vs}-${Date.now()}`,datum,castka,typ:"jinak",pozn:pozn.trim()||ES_TYP.jinak};
+    s.platby=[...(s.platby||[]),p].sort((a,b)=>String(a.datum).localeCompare(String(b.datum)));
+    /* otevřený náhled by ji při Zapsat do dat přepsal — zapsat i tam */
+    const c=esCache&&esCache.smlouvy.find(x=>x.vs===s.vs);
+    if(c&&!(c.platby||[]).some(x=>x.id===p.id))c.platby=[...(c.platby||[]),{...p}];
+    renderEssox();persist();toast(`Zapsáno ručně: ${kc(castka)} — ${s.klient}`)}
+  if(t.dataset&&t.dataset.esjinakdel!==undefined){
+    const id=t.dataset.esjinakdel;
+    for(const s of D.essox||[])if((s.platby||[]).some(p=>p.id===id&&p.typ==="jinak")){
+      if(!confirm(`Smazat ručně zapsanou platbu u ${s.klient}?`))return;
+      s.platby=s.platby.filter(p=>p.id!==id);
+      const c=esCache&&esCache.smlouvy.find(x=>x.vs===s.vs);if(c)c.platby=(c.platby||[]).filter(p=>p.id!==id);
+      renderEssox();persist();return}}
   if(t.id==="esZrus"){esCache=null;esVstup={smlouvy:null,banka:null,faktury:null,nazvy:{}};renderEssox()}
   if(t.id==="esXlsx"){
     const platby={nazev:"Essox platby",sirky:[10,11,13,13,24,15,34],
       hlavicka:["datum","obdrženo","faktura celkem","číslo faktury","jméno","VS + essox číslo","pzn"],
-      radky:esRadky(esObdobi).map(x=>[esCz(x.datum),r(x.castka),r(x.fakturaCastka),
+      radky:esRadky(esObdobi).map(x=>[esCz(x.datum),r(x.castka),x.fakturaCastka==null?"":r(x.fakturaCastka),
         String(x.faktura||""),x.klient,String(x.vs),x.pozn])};
     /* Do výčtu pro účetní jdou jen smlouvy, které vznikly. Nerealizované
        návrhy ani essoxové poplatky a provize (D.essoxOstatni) tam nepatří. */
@@ -9413,6 +9517,7 @@ document.addEventListener("change",e=>{
   if(t.id==="esObdobi"){esObdobi=t.value;renderEssox()}
   if(t.dataset.espozn!==undefined){
     for(const s of D.essox||[])for(const p of s.platby||[])if(p.id===t.dataset.espozn)p.pozn=t.value;
+    for(const o of D.essoxOstatni||[])if(String(o.id)===t.dataset.espozn)o.pozn=t.value;
     persist()}
   if(t.dataset.esfa!==undefined){
     const s=(D.essox||[]).find(x=>x.vs===t.dataset.esfa);
