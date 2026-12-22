@@ -1868,6 +1868,20 @@ function trhStary(){
   return !d||isNaN(d)||Date.now()-d.getTime()>48*3600e3;
 }
 const trhObchody=()=>Object.entries((TRH&&TRH.akt&&TRH.akt.obchody)||{});
+/* v317 (#357): obchody, jejichž ceny nejdou zjistit (`obchody_bez_cen`, nabídky
+   v `sestavy.<kod>.bez_ceny`). Jen poznámka bez čísel — do rozdílů, hlavičky
+   ani kandidátů se nepočítají. Název a adresy jdou jen z dat, ne z kódu. */
+const trhBezCenObchody=()=>Object.entries((TRH&&TRH.akt&&TRH.akt.obchody_bez_cen)||{});
+const trhBezCen=(info,typ,k)=>(((info&&info.bez_ceny)||{})[typ]||{})[k]||[];
+function trhVybavaRozdil(info,p){
+  const r=[];
+  if(info.ram&&p.ram&&Number(info.ram)!==Number(p.ram))r.push(`RAM ${trhGb(p.ram)} (my ${trhGb(info.ram)})`);
+  if(trhSsdJine(info,p))r.push(`SSD ${trhGb(p.ssd)} (my ${trhGb(info.ssd)})`);
+  return r.join(" · ");
+}
+function trhBezCenOdkaz(p){
+  return trhUrlOk(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.nazev||"—")}</a>`:esc(p.nazev||"—");
+}
 const trhSkladem=p=>/skladem/i.test(p.dostupnost||"")&&!/vyprod|out of stock|není/i.test(p.dostupnost||"");
 /* v316 (#360 N2): jen https odkazy; platí pro všechny href z dat (url, odkaz), javascript: se nevykreslí. */
 const trhUrlOk=u=>/^https:\/\/[^\s"'<>]+$/.test(String(u||""));
@@ -1935,7 +1949,15 @@ function trhSekce(s){
   if(!info)return `<div class="vars"><div style="padding:6px 12px;font-size:11.5px;color:var(--ink-3)">Trh: sestava${s.hlavniKod?" "+esc(s.hlavniKod):""} v datech trhu není${s.hlavniKod?" (přibude při další obnově)":" — nemá kód"}.</div></div>`;
   const rad=trhObchody().map(([k,jm])=>{const p=trhNej(info,k);
     return `<tr><td style="white-space:nowrap"><strong>${esc(jm)}</strong></td>
-      ${p?trhRadek(s,info,p):`<td colspan="7" class="muted">nic se stejnou grafikou a procesorem${((info.stejna_gpu||{})[k]||[]).length?" — se stejnou grafikou v detailu":""}</td>`}</tr>`}).join("");
+      ${p?trhRadek(s,info,p):`<td colspan="7" class="muted">nic se stejnou grafikou a procesorem${((info.stejna_gpu||{})[k]||[]).length?" — se stejnou grafikou v detailu":""}</td>`}</tr>`}).join("")
+    +trhBezCenObchody().map(([k,jm])=>{
+      const st=trhBezCen(info,"stejne",k), sg=trhBezCen(info,"stejna_gpu",k);
+      if(!st.length&&!sg.length)return "";
+      const p=st[0], v=p?trhVybavaRozdil(info,p):"";
+      return `<tr class="muted"><td style="white-space:nowrap">${esc(jm)}</td><td colspan="7">${p
+        ?`stejnou konfiguraci nabízí (cena neznámá): ${trhBezCenOdkaz(p)}${p.cpu_shoda==="ekvivalent"?" · ≈ CPU":""}${v?" · "+esc(v):""}${st.length>1?` · další ${st.length-1} v detailu`:""}`
+        :`se stejnou grafikou (cena neznámá) — v detailu`}</td></tr>`;
+    }).join("");
   return `<div class="vars"><div style="padding:7px 12px 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);font-weight:700">
       Trh — stav ${esc(trhKdy())}${trhStary()?` <span style="color:var(--bad)">· starší než 2 dny</span>`:""}
       <span style="text-transform:none;letter-spacing:0;font-weight:400"> · naše ${kc(trhNase(s))} na e-shopu · ${esc(trhGb(info.ram))} RAM · ${esc(trhGb(info.ssd))} SSD ·
@@ -1957,6 +1979,15 @@ function trhDetail(sid){
       return `<h3 style="margin:14px 0 6px">${esc(jm)}</h3>`
         +(st.length?tab(st,false):`<p class="muted" style="margin:0 0 6px">Nic se stejnou grafikou a procesorem.</p>`)
         +(sg.length?`<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:700;margin:8px 0 4px">Stejná grafika, jiný procesor — jen orientačně</div>${tab(sg,true)}`:"");
+    }).join("")
+    +trhBezCenObchody().map(([k,jm])=>{
+      const st=trhBezCen(info,"stejne",k), sg=trhBezCen(info,"stejna_gpu",k);
+      if(!st.length&&!sg.length)return "";
+      const tb=(L,sedy)=>`<div class="tbl"><table><thead><tr><th>Nabídka</th><th>CPU</th><th class="r">RAM</th><th class="r">SSD</th><th>Rozdíl výbavy</th></tr></thead><tbody>${
+        L.map(p=>`<tr${sedy?' style="opacity:.75"':""}><td>${trhBezCenOdkaz(p)}</td><td>${esc(p.cpu||"?")}${p.cpu_shoda==="ekvivalent"?` <span class="trhTyp srovnatelne" title="Procesor stejné třídy">≈ CPU</span>`:""}</td><td class="r num">${esc(trhGb(p.ram))}</td><td class="r num">${esc(trhGb(p.ssd))}</td><td class="muted">${esc(trhVybavaRozdil(info,p)||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+      return `<h3 style="margin:14px 0 6px">${esc(jm)} <span class="muted" style="font-weight:400;font-size:12px">— cena neznámá, jen sortiment</span></h3>`
+        +(st.length?tb(st,false):`<p class="muted" style="margin:0 0 6px">Nic se stejnou grafikou a procesorem.</p>`)
+        +(sg.length?`<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:700;margin:8px 0 4px">Stejná grafika, jiný procesor — jen orientačně</div>${tb(sg,true)}`:"");
     }).join("")
     +`<div class="row" style="gap:8px;margin-top:14px;justify-content:flex-end"><button class="btn btn-sm btn-primary" id="trhZavri">Zavřít</button></div>`;
   modalKomp=null; $("#modal").hidden=false;
@@ -2162,7 +2193,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=316;
+const VERZE=317;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
