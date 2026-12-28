@@ -940,6 +940,23 @@ function initNakupy(d){ if(!d.nakupy)d.nakupy=[]; if(!d.odpisy)d.odpisy=[];
     }
     d.migB650txt=1;
   }
+  /* v318 (#405): zdroj „550 W Bronze“ se už nemontuje, nakupuje se jen 600 W
+     (Lukáš 27. 12. 2026, #403). Přejmenuje komponentu, vnitřní názvy příplatků
+     a e-shopové texty „550W“ → „600W“. Smazáním z priplatkyOdeslano je Stáhnout vše
+     pošle znovu. Staré objednávky páruje STARE_PRIPLATKY. */
+  if(!d.mig600W&&d.komponenty){
+    for(const k of (d.komponenty.Zdroj||[]))
+      if(k&&k.nazev==="550 W Bronze")k.nazev="600 W Bronze";
+    for(const pr of (d.priplatky||[])){
+      if(!pr)continue;
+      const nz=String(pr.nazev||"").replace(/\b550 W Bronze\b/g,"600 W Bronze");
+      const es=String(pr.eshop||"").replace(/\b550W\b/g,"600W");
+      if(nz===(pr.nazev||"")&&es===(pr.eshop||""))continue;
+      pr.nazev=nz; pr.eshop=es;
+      if(d.priplatkyOdeslano)delete d.priplatkyOdeslano[pr.id];
+    }
+    d.mig600W=1;
+  }
   if(!Array.isArray(d.pripravene))d.pripravene=[];             // předem postavené počítače
   if(!Array.isArray(d.jednorazove))d.jednorazove=[];           // kódy, které se nikdy neodečítají
   /* Deska s integrovanou WiFi, kterou se osadí místo desky a modulu, když si zákazník
@@ -2193,7 +2210,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=317;
+const VERZE=318;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3612,6 +3629,13 @@ const STARE_PRIPLATKY={
   /* Totéž u B650: text s „4x DDR5“ platil do v300, v301 ho zkrátilo (pole eshop). */
   "za b650 (2x m2, 4x ddr5)":"z A620 na B650",
   "za b650 (2x m2)":"z A620 na B650",
+  /* v318 (#405): zdroj 550 W → 600 W. Objednávky do 28. 12. 2026 nesou starý text. */
+  "za 550w bronze (z 350w)":"z 350 W Evolveo na 600 W Bronze",
+  "za 550w bronze (z 400w)":"z 400 W Evolveo na 600 W Bronze",
+  "za 750w bronze atx 3 1 (z 550w)":"z 600 W Bronze na 750 W Bronze ATX 3.1",
+  "za 750w gold atx 3 1 (z 550w)":"z 600 W Bronze na 750 W Gold ATX 3.1",
+  "za 850w gold atx 3 1 (z 550w)":"z 600 W Bronze na 850 W Gold FSP VITA GD 750 ATX 3.1",
+  "za 850w platinum atx 3 1 (z 550w)":"z 600 W Bronze na 850 W Platinum FSP VITA PM 850 ATX 3.1, Modular",
 };
 function najdiPriplatek(txt){
   const n=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
