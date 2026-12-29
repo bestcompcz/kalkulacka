@@ -640,7 +640,8 @@ tr.unused td{background:#FEFCFB}
 
 <section class="panel" id="p-sklad" hidden>
   <div class="row" style="margin-bottom:4px"><h2>Sklad</h2>
-    <button class="btn btn-sm" id="expSklad">Stáhnout CSV</button></div>
+    <button class="btn btn-sm" id="expSklad">Stáhnout CSV</button>
+    <button class="btn btn-sm" id="expInventura" title="Seznam dílů se skladem k napočítání — prázdný sloupec Napočítáno">Inventurní seznam ↓</button></div>
   <p class="hint">Kusy zadáváš ručně podle skutečného stavu. Použitá cena je vyšší ze skladové a reprodukční — tím nikdy neprodáváš pod nákupem.</p>
   <div class="row" id="skladSum" style="gap:24px;margin-bottom:12px"></div>
   <div class="row" style="gap:12px;margin-bottom:8px">
@@ -712,7 +713,7 @@ tr.unused td{background:#FEFCFB}
           <div><div class="muted" style="font-size:11.5px">Veřejný repozitář</div>
             <input type="text" id="cenikRepo" placeholder="bestcompcz/kalkulacka" style="width:200px"></div>
           <div><div class="muted" style="font-size:11.5px">Heslo k šifrování</div>
-            <input type="text" id="cenikHeslo" placeholder="dlouhé a náhodné" style="width:200px"></div>
+            <input type="password" autocomplete="new-password" id="cenikHeslo" placeholder="dlouhé a náhodné" style="width:200px"></div>
           <button class="btn btn-sm" id="cenikGen" title="Vyrobí náhodné heslo přímo tady — nemusí nikam cestovat">Vygenerovat</button>
           <button class="btn btn-sm" id="cenikPublikuj">Publikovat ceník teď</button>
         </div>
@@ -938,6 +939,23 @@ function initNakupy(d){ if(!d.nakupy)d.nakupy=[]; if(!d.odpisy)d.odpisy=[];
       if(d.priplatkyOdeslano)delete d.priplatkyOdeslano[pr.id];
     }
     d.migB650txt=1;
+  }
+  /* v318 (#405): zdroj „550 W Bronze“ se už nemontuje, nakupuje se jen 600 W
+     (Lukáš 27. 12. 2026, #403). Přejmenuje komponentu, vnitřní názvy příplatků
+     a e-shopové texty „550W“ → „600W“. Smazáním z priplatkyOdeslano je Stáhnout vše
+     pošle znovu. Staré objednávky páruje STARE_PRIPLATKY. */
+  if(!d.mig600W&&d.komponenty){
+    for(const k of (d.komponenty.Zdroj||[]))
+      if(k&&k.nazev==="550 W Bronze")k.nazev="600 W Bronze";
+    for(const pr of (d.priplatky||[])){
+      if(!pr)continue;
+      const nz=String(pr.nazev||"").replace(/\b550 W Bronze\b/g,"600 W Bronze");
+      const es=String(pr.eshop||"").replace(/\b550W\b/g,"600W");
+      if(nz===(pr.nazev||"")&&es===(pr.eshop||""))continue;
+      pr.nazev=nz; pr.eshop=es;
+      if(d.priplatkyOdeslano)delete d.priplatkyOdeslano[pr.id];
+    }
+    d.mig600W=1;
   }
   if(!Array.isArray(d.pripravene))d.pripravene=[];             // předem postavené počítače
   if(!Array.isArray(d.jednorazove))d.jednorazove=[];           // kódy, které se nikdy neodečítají
@@ -1270,8 +1288,11 @@ const cena=k=>(k.akt==="novy"?Number(k.novy)||0:k.akt==="sklad"?Number(k.sklad)|
 const bezDph=x=>x/(1+D.nastaveni.vat/100);
 const sDph=x=>x*(1+D.nastaveni.vat/100);
 /* nahoru na nejbližší koncovku 400 nebo 900 → čísla ≡ 400 (mod 500) */
-function zaokrouhli(x){ return Math.ceil((x-400)/500)*500+400 }
-function stovky(x){ return Math.ceil(x/100)*100 }
+/* v314 (#321): nejdřív na haléře, ať plovoucí čárka (10900.000000000002) nepřeskočí
+   na další koncovku nebo do dalšího pásma marže. */
+const nahalere=x=>Math.round(x*100)/100;
+function zaokrouhli(x){ return Math.ceil((nahalere(x)-400)/500)*500+400 }
+function stovky(x){ return Math.ceil(nahalere(x)/100)*100 }
 
 function najdiKomp(id){
   for(const arr of Object.values(D.komponenty)){const k=arr.find(k=>k.id===id);if(k)return k}
@@ -1467,6 +1488,10 @@ function nactiCenyZEshopu(txt,cas){
     if(zakl===undefined)continue;
     const nova=Math.min(...kody.filter(k=>mapa[k]!==undefined).map(k=>mapa[k]));
     if(Number(s.excel)!==nova){zm.push([s.nazev,s.excel,nova]);s.excel=nova}
+    /* v314 (#321): cena každého kódu varianty, ne jen nejlevnější — jinak se
+       změna samotného příplatku skříně na e-shop nikdy nedostane. */
+    s.excelKody={};
+    for(const k of kody)if(mapa[k]!==undefined)s.excelKody[k]=Math.round(mapa[k]);
     const pc=kody.map(k=>pary[k]).find(Boolean);
     if(pc)s.pairCode=pc;
     const hl=kody.slice().sort((a,b)=>(mapa[a]??1e9)-(mapa[b]??1e9))[0];
@@ -1762,7 +1787,7 @@ function buildSetCard(s){
       <input type="text" value="${esc(s.nazev)}" data-sn="${s.id}">
       <input type="text" value="${esc(s.kod||"")}" data-sk="${s.id}" placeholder="kód setu, např. S619" style="max-width:150px;font-size:12.5px">
       <input type="text" value="${esc(s.url||"")}" data-su="${s.id}" placeholder="URL na e-shopu" style="max-width:170px;font-size:12px;color:var(--ink-3)">
-      ${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
+      ${trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
       <span style="flex:1"></span>
       <button class="btn btn-sm" data-spec="${s.id}" title="Vypsat konkrétní komponenty pro zákazníka">Specifikace</button>
       <button class="btn btn-sm btn-primary" data-exps="${s.id}" title="Stáhne CSV jen za tenhle set">Stáhnout ↓ pro Shoptet</button>
@@ -1860,7 +1885,22 @@ function trhStary(){
   return !d||isNaN(d)||Date.now()-d.getTime()>48*3600e3;
 }
 const trhObchody=()=>Object.entries((TRH&&TRH.akt&&TRH.akt.obchody)||{});
+/* v317 (#357): obchody, jejichž ceny nejdou zjistit (`obchody_bez_cen`, nabídky
+   v `sestavy.<kod>.bez_ceny`). Jen poznámka bez čísel — do rozdílů, hlavičky
+   ani kandidátů se nepočítají. Název a adresy jdou jen z dat, ne z kódu. */
+const trhBezCenObchody=()=>Object.entries((TRH&&TRH.akt&&TRH.akt.obchody_bez_cen)||{});
+const trhBezCen=(info,typ,k)=>(((info&&info.bez_ceny)||{})[typ]||{})[k]||[];
+function trhVybavaRozdil(info,p){
+  const r=[];
+  if(info.ram&&p.ram&&Number(info.ram)!==Number(p.ram))r.push(`RAM ${trhGb(p.ram)} (my ${trhGb(info.ram)})`);
+  if(trhSsdJine(info,p))r.push(`SSD ${trhGb(p.ssd)} (my ${trhGb(info.ssd)})`);
+  return r.join(" · ");
+}
+function trhBezCenOdkaz(p){
+  return trhUrlOk(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.nazev||"—")}</a>`:esc(p.nazev||"—");
+}
 const trhSkladem=p=>/skladem/i.test(p.dostupnost||"")&&!/vyprod|out of stock|není/i.test(p.dostupnost||"");
+/* v316 (#360 N2): jen https odkazy; platí pro všechny href z dat (url, odkaz), javascript: se nevykreslí. */
 const trhUrlOk=u=>/^https:\/\/[^\s"'<>]+$/.test(String(u||""));
 const trhCislo=x=>Math.round(Number(x)||0).toLocaleString("cs-CZ");
 const trhGb=x=>!x?"?":Number(x)>=1000?(Number(x)/1000).toLocaleString("cs-CZ")+" TB":x+" GB";
@@ -1926,7 +1966,15 @@ function trhSekce(s){
   if(!info)return `<div class="vars"><div style="padding:6px 12px;font-size:11.5px;color:var(--ink-3)">Trh: sestava${s.hlavniKod?" "+esc(s.hlavniKod):""} v datech trhu není${s.hlavniKod?" (přibude při další obnově)":" — nemá kód"}.</div></div>`;
   const rad=trhObchody().map(([k,jm])=>{const p=trhNej(info,k);
     return `<tr><td style="white-space:nowrap"><strong>${esc(jm)}</strong></td>
-      ${p?trhRadek(s,info,p):`<td colspan="7" class="muted">nic se stejnou grafikou a procesorem${((info.stejna_gpu||{})[k]||[]).length?" — se stejnou grafikou v detailu":""}</td>`}</tr>`}).join("");
+      ${p?trhRadek(s,info,p):`<td colspan="7" class="muted">nic se stejnou grafikou a procesorem${((info.stejna_gpu||{})[k]||[]).length?" — se stejnou grafikou v detailu":""}</td>`}</tr>`}).join("")
+    +trhBezCenObchody().map(([k,jm])=>{
+      const st=trhBezCen(info,"stejne",k), sg=trhBezCen(info,"stejna_gpu",k);
+      if(!st.length&&!sg.length)return "";
+      const p=st[0], v=p?trhVybavaRozdil(info,p):"";
+      return `<tr class="muted"><td style="white-space:nowrap">${esc(jm)}</td><td colspan="7">${p
+        ?`stejnou konfiguraci nabízí (cena neznámá): ${trhBezCenOdkaz(p)}${p.cpu_shoda==="ekvivalent"?" · ≈ CPU":""}${v?" · "+esc(v):""}${st.length>1?` · další ${st.length-1} v detailu`:""}`
+        :`se stejnou grafikou (cena neznámá) — v detailu`}</td></tr>`;
+    }).join("");
   return `<div class="vars"><div style="padding:7px 12px 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);font-weight:700">
       Trh — stav ${esc(trhKdy())}${trhStary()?` <span style="color:var(--bad)">· starší než 2 dny</span>`:""}
       <span style="text-transform:none;letter-spacing:0;font-weight:400"> · naše ${kc(trhNase(s))} na e-shopu · ${esc(trhGb(info.ram))} RAM · ${esc(trhGb(info.ssd))} SSD ·
@@ -1948,6 +1996,15 @@ function trhDetail(sid){
       return `<h3 style="margin:14px 0 6px">${esc(jm)}</h3>`
         +(st.length?tab(st,false):`<p class="muted" style="margin:0 0 6px">Nic se stejnou grafikou a procesorem.</p>`)
         +(sg.length?`<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:700;margin:8px 0 4px">Stejná grafika, jiný procesor — jen orientačně</div>${tab(sg,true)}`:"");
+    }).join("")
+    +trhBezCenObchody().map(([k,jm])=>{
+      const st=trhBezCen(info,"stejne",k), sg=trhBezCen(info,"stejna_gpu",k);
+      if(!st.length&&!sg.length)return "";
+      const tb=(L,sedy)=>`<div class="tbl"><table><thead><tr><th>Nabídka</th><th>CPU</th><th class="r">RAM</th><th class="r">SSD</th><th>Rozdíl výbavy</th></tr></thead><tbody>${
+        L.map(p=>`<tr${sedy?' style="opacity:.75"':""}><td>${trhBezCenOdkaz(p)}</td><td>${esc(p.cpu||"?")}${p.cpu_shoda==="ekvivalent"?` <span class="trhTyp srovnatelne" title="Procesor stejné třídy">≈ CPU</span>`:""}</td><td class="r num">${esc(trhGb(p.ram))}</td><td class="r num">${esc(trhGb(p.ssd))}</td><td class="muted">${esc(trhVybavaRozdil(info,p)||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+      return `<h3 style="margin:14px 0 6px">${esc(jm)} <span class="muted" style="font-weight:400;font-size:12px">— cena neznámá, jen sortiment</span></h3>`
+        +(st.length?tb(st,false):`<p class="muted" style="margin:0 0 6px">Nic se stejnou grafikou a procesorem.</p>`)
+        +(sg.length?`<div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);font-weight:700;margin:8px 0 4px">Stejná grafika, jiný procesor — jen orientačně</div>${tb(sg,true)}`:"");
     }).join("")
     +`<div class="row" style="gap:8px;margin-top:14px;justify-content:flex-end"><button class="btn btn-sm btn-primary" id="trhZavri">Zavřít</button></div>`;
   modalKomp=null; $("#modal").hidden=false;
@@ -2045,7 +2102,7 @@ function buildCard(s){
           style="max-width:230px;font-size:12.5px">
         <input type="text" value="${esc(s.url||"")}" data-su="${s.id}" placeholder="URL na e-shopu"
           style="max-width:170px;font-size:12px;color:var(--ink-3)">
-        ${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
+        ${trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="btn btn-sm" title="Otevřít na e-shopu">↗</a>`:""}
         ${s.drzena!=null?`<span class="band" style="background:#C0392B;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:5px"
           title="${s.drzenaBezna!=null?`Sleva ${kc(s.drzena)} z přeškrtnuté běžné ceny ${kc(s.drzenaBezna)}. `:""}Cena, kterou chceš mít na e-shopu; ostatní varianty se posunou o stejný rozdíl. Posílá se ze Změn cen ↓ a ze Stáhnout vše — Export cen celého katalogu tuhle sestavu vynechá.">držím
           <input type="number" value="${s.drzena}" data-drzc="${s.id}"
@@ -2153,7 +2210,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=313;
+const VERZE=318;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -2584,6 +2641,22 @@ function kodVarianty(kody,skrinNazev){
   }
   return null;
 }
+/* v314 (#321): zapíše, jakou cenu kód varianty dostal v CSV pro Shoptet. */
+function poslanoKod(s,kod,c){
+  if(!s.excelKody||typeof s.excelKody!=="object")s.excelKody={};
+  s.excelKody[kod]=Math.round(c);
+}
+/* Kódy variant, jejichž cena na e-shopu (z posledního načtení exportu nebo
+   odeslání) nesedí s tím, co by kalkulačka poslala. Bez načteného exportu nic. */
+function variantyRozesle(s,V,kody,nova,vypocet){
+  if(!s.excelKody||typeof s.excelKody!=="object")return [];
+  const posun=vypocet!=null?(nova-vypocet):0;
+  return kody.filter(kod=>{
+    const st=s.excelKody[kod]; if(st==null||st==="")return false;
+    const v=variantaProKod(s,V,kod); if(!v)return false;
+    return Math.round(v.cenaProdej+posun)!==Number(st);
+  });
+}
 function zmenyCen(){
   const out=[];
   for(const s of D.sestavy){
@@ -2617,9 +2690,11 @@ function zmenyCen(){
     const lvlStary=(s.kategorie||[]).find(jeLevel);
     const lvlNovy=LEVELY.find(([lim])=>nova<=lim)[1];
     const spatnyLevel=!!lvlStary&&!levelSedi(s.kategorie,lvlNovy);
-    if(stara===null||nova!==stara||spatnyLevel)
+    const varRoz=variantyRozesle(s,V,kody,nova,vypocet);
+    if(stara===null||nova!==stara||spatnyLevel||varRoz.length)
       out.push({s,kody,kodZakl,stara,nova,vypocet,drzena:s.drzena!=null,
-        jenLevel:stara===nova&&spatnyLevel});
+        jenLevel:stara===nova&&spatnyLevel,varRoz,
+        jenVarianty:stara===nova&&!spatnyLevel&&varRoz.length>0});
   }
   return out.sort((a,b)=>Math.abs((b.nova-(b.stara??b.nova)))-Math.abs((a.nova-(a.stara??a.nova))));
 }
@@ -2747,7 +2822,7 @@ function zobrazZmenyCen(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:x.jenLevel?"cena sedí":(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${zmenaLvl?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table>
     <p class="hint" style="margin:10px 0 0">Sestavy se žlutým pozadím nemají načtenou cenu z e-shopu —
@@ -2790,7 +2865,7 @@ function zobrazExportVse(){
       <td style="font-size:11.5px">${esc(x.kodZakl)}</td>
       <td class="r num">${x.stara===null?"—":kc(x.stara)}</td>
       <td class="r num" style="font-weight:600">${kc(x.nova)}</td>
-      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":(r>0?"+":"")+r}</td>
+      <td class="r num" style="color:${r===null?"var(--ink-3)":r>0?"var(--bad)":"var(--ok)"}">${r===null?"neznámá":x.jenVarianty?`<span title="${esc(x.varRoz.join(", "))}">skříně: ${x.varRoz.length}</span>`:(r>0?"+":"")+r}</td>
       <td style="font-size:11px">${meniLevel(x.s,x.nova)?`<span class="band" style="background:#E0B740;color:#3B2C05;font-weight:700">mění se</span>`:"beze změny"}</td></tr>`}).join("")}
     </tbody></table></div>
     ${L.some(x=>x.stara===null)?`<p class="hint" style="margin:6px 0 0">Žluté řádky nemají načtenou cenu z e-shopu — dej <em>Načíst ↑ z e-shopu do kalkulačky</em>, ať je s čím porovnávat.</p>`:""}`
@@ -3410,7 +3485,7 @@ function renderNakupy(){
           placeholder="mimo ceník — piš pro hledání" title="${esc(n.komp&&K.find(x=>x.id===n.komp)?K.find(x=>x.id===n.komp).kat+" · "+K.find(x=>x.id===n.komp).nazev:"")}">
       </div></td>
       <td><div class="row" style="gap:4px"><input type="text" value="${esc(n.popis||"")}" data-nn="${n.id}" data-nf="popis" placeholder="přesný název z faktury" title="${esc(n.popis||"")}">
-        ${n.odkaz?`<a href="${esc(n.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}</div></td>
+        ${trhUrlOk(n.odkaz)?`<a href="${esc(n.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}</div></td>
       <td><input type="text" value="${esc(n.dodavatel||"")}" data-nn="${n.id}" data-nf="dodavatel"
         style="${stylDodavatele(n.dodavatel)}" title="${esc(n.dodavatel||"")}"></td>
       <td class="r"><input type="number" class="px" value="${n.ks??""}" data-nn="${n.id}" data-nf="ks"></td>
@@ -3554,6 +3629,13 @@ const STARE_PRIPLATKY={
   /* Totéž u B650: text s „4x DDR5“ platil do v300, v301 ho zkrátilo (pole eshop). */
   "za b650 (2x m2, 4x ddr5)":"z A620 na B650",
   "za b650 (2x m2)":"z A620 na B650",
+  /* v318 (#405): zdroj 550 W → 600 W. Objednávky do 28. 12. 2026 nesou starý text. */
+  "za 550w bronze (z 350w)":"z 350 W Evolveo na 600 W Bronze",
+  "za 550w bronze (z 400w)":"z 400 W Evolveo na 600 W Bronze",
+  "za 750w bronze atx 3 1 (z 550w)":"z 600 W Bronze na 750 W Bronze ATX 3.1",
+  "za 750w gold atx 3 1 (z 550w)":"z 600 W Bronze na 750 W Gold ATX 3.1",
+  "za 850w gold atx 3 1 (z 550w)":"z 600 W Bronze na 850 W Gold FSP VITA GD 750 ATX 3.1",
+  "za 850w platinum atx 3 1 (z 550w)":"z 600 W Bronze na 850 W Platinum FSP VITA PM 850 ATX 3.1, Modular",
 };
 function najdiPriplatek(txt){
   const n=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
@@ -5032,7 +5114,7 @@ function zobrazKosikNahled(pol){
         <input type="text" value="${esc(x.popis||"")}" data-ki="${i}" data-kf="popis"
           title="Přesný název, který se uloží do nákupu — z něj se pak berou konkrétní modely"
           style="width:100%;font-size:11.5px">
-        ${x.odkaz?`<a href="${esc(x.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}
+        ${trhUrlOk(x.odkaz)?`<a href="${esc(x.odkaz)}" target="_blank" rel="noopener" title="Otevřít u dodavatele" style="text-decoration:none;flex:0 0 auto">↗</a>`:""}
       </div></td>
       <td><input type="date" value="${esc(x.datum||new Date().toISOString().slice(0,10))}" data-ki="${i}" data-kf="datum" style="font-size:11.5px;min-width:0"></td>
       <td><input type="text" list="kompList" value="${esc(x.komp?x.kompNazev:"")}"
@@ -6558,7 +6640,7 @@ function vsePotvrd(csvTaky,vseSoubory){
     const rows=[["code","pairCode","price"]]; let n=0;
     A.sest.forEach((g,i)=>{
       if(r.drzet.has(i))return;
-      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);n++}
+      for(const rd of g.radky){rows.push([rd.kod,g.s.pairCode||"",String(Math.round(rd.po))]);poslanoKod(g.s,rd.kod,rd.po);n++}
       g.s.excel=g.nejPo;                    // od teď porovnávám proti tomu, co jsem opravdu poslal
     });
     if(n){
@@ -6581,7 +6663,8 @@ function vsePotvrd(csvTaky,vseSoubory){
       for(const kod of x.kody){
         if(uzMam.has(kod))continue;
         const v=variantaProKod(x.s,V,kod);
-        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]); nd++;
+        const cD=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rowsD.push([kod,pairProKod(kod,x.s),String(Math.round(cD))]); poslanoKod(x.s,kod,cD); nd++;
       }
       x.s.excel=x.nova;
       if(x.s.drzena!=null)x.s.drzena=x.nova;
@@ -7013,7 +7096,7 @@ function renderNab(){
           style="${stylDodavatele(r.dodavatel)};font-size:11px">
         <input type="text" value="${esc(r.odkaz||"")}" data-nr="${r.id}" data-nf="odkaz" placeholder="odkaz"
           style="flex:1;font-size:11px;min-width:40px">
-        ${r.odkaz?`<a href="${esc(r.odkaz)}" target="_blank" rel="noopener" title="Otevřít" style="text-decoration:none;font-size:14px">↗</a>`:""}</div>`}</td>
+        ${trhUrlOk(r.odkaz)?`<a href="${esc(r.odkaz)}" target="_blank" rel="noopener" title="Otevřít" style="text-decoration:none;font-size:14px">↗</a>`:""}</div>`}</td>
       <td class="r"><button class="icon-x" data-delnr="${r.id}">×</button></td></tr>`}).join("")
       ||`<tr><td colspan="10" style="padding:22px;text-align:center;color:var(--ink-3)">Vlož poptávku a klikni na Rozebrat.</td></tr>`}
   </tbody></table></div>
@@ -7410,7 +7493,7 @@ function renderPripravene(){
           ${skr?`<span class="hgpu">${esc(skr.nazev)}</span>`:""}
           <span class="hdetail">${strucne}</span>
         </div>
-        ${s&&s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="band"
+        ${s&&trhUrlOk(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="band"
           style="background:#EAF0FB;color:#2C4C86;font-weight:700;text-decoration:none"
           title="Otevřít sestavu na e-shopu" data-stop="1">↗</a>`:""}
         ${pocPr?`<span class="band" style="background:#EAF0FB;color:#2C4C86;font-weight:700"
@@ -8050,7 +8133,7 @@ document.addEventListener("click",e=>{
       +"\n\nVrátit to nejde."))return;
     for(const[c,a]of Object.entries(D.komponenty)){const i=a.findIndex(x=>x.id===t.dataset.del);if(i>=0){a.splice(i,1);break}}
     renderAll(); toast("Komponenta smazána")}
-  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"sklad",dod:""});renderAll()}
+  if(t.dataset.addk){D.komponenty[t.dataset.addk].push({id:uid(),nazev:"Nová komponenta",sklad:0,novy:0,akt:"auto",dod:""});renderAll()}
   if(t.dataset.delcat){if(confirm(`Smazat kategorii ${t.dataset.delcat} i s komponentami?`)){delete D.komponenty[t.dataset.delcat];renderAll()}}
   if(t.id==="sortAll"){serad(D);renderAll();toast("Seřazeno")}
   if(t.id==="addCat"){const n=$("#newCat").value.trim();if(n&&!D.komponenty[n]){D.komponenty[n]=[];$("#newCat").value="";renderAll()}}
@@ -8224,7 +8307,7 @@ document.addEventListener("click",e=>{
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
         const cenaK=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]);
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cenaK))]); poslanoKod(x.s,kod,cenaK);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLvl);
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8282,7 +8365,8 @@ document.addEventListener("click",e=>{
       const posun=x.vypocet!=null?(x.nova-x.vypocet):0;
       for(const kod of x.kody){
         const v=variantaProKod(x.s,V,kod);
-        rows.push([kod,pairProKod(kod,x.s),String(Math.round((v?v.cenaProdej:spocti(x.s).prodej)+posun))]);
+        const cX=(v?v.cenaProdej:spocti(x.s).prodej)+posun;
+        rows.push([kod,pairProKod(kod,x.s),String(Math.round(cX))]); poslanoKod(x.s,kod,cX);
         if(zmenaLvl&&(x.s.kategorie||[]).length){
           const kat=vymenLevel(x.s.kategorie,novyLevel(x.nova));
           rowsK.push([kod,pairProKod(kod,x.s),...kat]);
@@ -8306,7 +8390,7 @@ document.addEventListener("click",e=>{
       for(const kod of kody){
         const v=variantaProKod(s,V,kod);
         const cenaK=Math.round(v?v.cenaProdej:c.prodej);
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]);
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK);
         if(nej===null||cenaK<nej)nej=cenaK;
       }
       if(nej!==null){s.excel=nej;sest++}
@@ -8655,7 +8739,7 @@ document.addEventListener("click",e=>{
           if(chK){zmenaLevelu=false; if(!stopK.some(y=>y.s===s))stopK.push({s,nazev:s.nazev,duvod:chK})}
           if(zmenaLevelu)lv++;
         }
-        rows.push([kod,pairProKod(kod,s),String(cenaK)]); n++;
+        rows.push([kod,pairProKod(kod,s),String(cenaK)]); poslanoKod(s,kod,cenaK); n++;
         if(zaklCena===null||cenaK<zaklCena)zaklCena=cenaK;
         if(kat.length&&zmenaLevelu){ rowsK.push([kod,pairProKod(kod,s),...kat]);
           if(kat.length>KATmaxZmen)KATmaxZmen=kat.length }
@@ -8824,6 +8908,18 @@ document.addEventListener("click",e=>{
       if(k.ks==null||k.ks==="")continue;
       rows.push([c,k.nazev,k.ks,k.min??"",r(k.sklad),r(k.novy),r(cena(k)),r(Number(k.ks)*cena(k))]);}
     dl(`sklad-${dnes()}.csv`,csv(rows),"text/csv");toast("Staženo")}
+  /* v313 (#329 inventura k 1. 1. 2027): seznam ke spočítání skladu. Díly se
+     skladem (i externím), po kategoriích a podle názvu, bez cen. ID zůstává,
+     aby šly napočítané kusy po inventuře spárovat zpátky. */
+  if(t.id==="expInventura"){
+    const rows=[["Kategorie","Komponenta","ID","Modely","V kalkulačce ks","Externí sklad ks","Napočítáno","Napočítáno externí","Poznámka"]];
+    let n=0;
+    for(const[c,a]of Object.entries(D.komponenty)){
+      const L=a.filter(k=>!k.neomezene&&((k.ks!=null&&k.ks!==""&&Number(k.ks)!==0)||Number(k.ksExt)>0))
+        .sort((x,y)=>String(x.nazev).localeCompare(String(y.nazev),"cs"));
+      for(const k of L){rows.push([c,k.nazev,k.id,modelyProCenik(k).replace(/\n/g," · "),Number(k.ks)||0,Number(k.ksExt)||0,"","",""]);n++}
+    }
+    dl(`inventura-${dnes()}.csv`,csv(rows),"text/csv");toast(`Inventurní seznam: ${n} dílů`)}
   if(t.id==="expSur"){
     const rows=[["Příplatek","Z","Na","Rozdíl bez DPH","Marže","Cena s DPH","Pevná"]];
     D.priplatky.forEach(p=>{const c=surPocet(p),f=p.from?najdiKomp(p.from):null,tt=p.to?najdiKomp(p.to):null;
