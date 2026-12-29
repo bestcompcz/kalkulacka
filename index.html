@@ -312,6 +312,35 @@ tr.unused td{background:#FEFCFB}
   font-size:15px;line-height:1;color:var(--ink-3);padding:2px 4px;border-radius:4px;display:none}
 .hledat .smaz:hover{background:#EDF1F6;color:var(--ink)}
 .hledat.ma .smaz{display:block}
+/* v320: inventura */
+.fchip:disabled{opacity:.4;cursor:default}
+.invBod{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}
+.invBod>span{flex:0 0 22px;height:22px;border-radius:50%;background:#EEF1F5;text-align:center;line-height:22px;font-weight:700;font-size:12px}
+.invBod.ok>span{background:#DFF3E7;color:#136B45}.invBod.ne>span{background:#FDE7E4;color:#A03027}
+.invBod>div{flex:1 1 240px;min-width:0}
+.invObj{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line);margin-top:6px}
+.invObj>div:first-child{flex:1 1 260px;min-width:0}.invObj small,.invH small{display:block;color:var(--ink-3);font-size:11.5px}
+.invKat{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-2);margin:16px 0 6px}
+.invK{padding:9px 12px;margin-bottom:6px;border-left:4px solid var(--line-2)}.invK.hot{border-left-color:var(--ok)}
+.invH{display:flex;gap:10px;align-items:center}.invH>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.invN{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--ink-3);flex:0 0 72px}
+.invN input{font-size:17px!important;font-weight:700;text-align:center;padding:7px 4px;color:var(--ink)}.invN input[readonly]{background:#F2F4F7}
+.invR{font-size:12px;font-weight:700;white-space:nowrap;border-radius:20px;padding:2px 8px;background:#EEF1F5}
+.invR.ok{color:#136B45;background:#DFF3E7}.invR.plus{color:#2C4C86;background:#E6EEFB}.invR.minus{color:#A03027;background:#FDE7E4}
+.invV{display:grid;grid-template-columns:1fr 72px 28px;gap:6px;margin-top:6px;align-items:center}
+.invCh{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.invCh button{border:1px dashed var(--line-2);background:#fff;border-radius:20px;padding:4px 10px;font-size:11.5px;color:var(--ink-2);cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.invLista{position:sticky;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:10px;box-shadow:0 -4px 14px rgba(22,32,43,.08)}
+#invUcTab tr.zm td{background:#FFF8E6}
+@media(max-width:1250px){.tbl td input[data-invud]{max-width:none;width:220px}}
+@media(max-width:1100px){#invUcTab,#invUcTab tbody,#invUcTab thead{display:block;min-width:0;width:100%}
+  #invUcTab tr{display:grid;grid-template-columns:minmax(0,1fr) 62px 74px 104px 104px;align-items:center;border-bottom:1px solid #F1F4F7}
+  #invUcTab td{border:0;padding:5px 8px}#invUcTab th,#invUcTab td:first-child{white-space:normal;min-width:0}
+  #invUcTab th:nth-child(6),#invUcTab td:nth-child(6){display:none}
+  #invUcTab td[colspan]{grid-column:1/-1}#invUcTab tr.zm td:nth-child(6){display:block;grid-column:1/-1}
+  #invUcTab tr.zm input[data-invud]{width:100%}#invUcTab input[data-invuk]{width:100%;max-width:none}}
+@media(max-width:600px){#invUcTab tr{grid-template-columns:minmax(0,1fr) 62px 74px}
+  #invUcTab th:nth-child(4),#invUcTab th:nth-child(5),#invUcTab td:nth-child(4),#invUcTab td:nth-child(5){display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -334,6 +363,7 @@ tr.unused td{background:#FEFCFB}
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" aria-selected="true" data-p="p-komp">Komponenty</button>
     <button class="tab" role="tab" aria-selected="false" data-p="p-sklad">Sklad</button>
+    <button class="tab" role="tab" aria-selected="false" data-p="p-inv">Inventura</button>
     <button class="tab" role="tab" aria-selected="false" data-p="p-prip">Připraveno</button>
     <button class="tab" role="tab" aria-selected="false" data-p="p-sest">Sestavy</button>
     <button class="tab" role="tab" aria-selected="false" data-p="p-kand">Kandidáti na slevu</button>
@@ -641,7 +671,7 @@ tr.unused td{background:#FEFCFB}
 <section class="panel" id="p-sklad" hidden>
   <div class="row" style="margin-bottom:4px"><h2>Sklad</h2>
     <button class="btn btn-sm" id="expSklad">Stáhnout CSV</button>
-    <button class="btn btn-sm" id="expInventura" title="Seznam dílů se skladem k napočítání — prázdný sloupec Napočítáno">Inventurní seznam ↓</button></div>
+    <button class="btn btn-sm" id="skInventura" title="Napočítat sklad, zapsat ho a udělat export pro účetní">Inventura</button></div>
   <p class="hint">Kusy zadáváš ručně podle skutečného stavu. Použitá cena je vyšší ze skladové a reprodukční — tím nikdy neprodáváš pod nákupem.</p>
   <div class="row" id="skladSum" style="gap:24px;margin-bottom:12px"></div>
   <div class="row" style="gap:12px;margin-bottom:8px">
@@ -662,6 +692,12 @@ tr.unused td{background:#FEFCFB}
 </section>
 
 <!-- ============ NASTAVENÍ ============ -->
+<section class="panel" id="p-inv" hidden>
+  <h2>Inventura</h2>
+  <div class="filtrRada" id="invKroky" style="margin:8px 0 12px"></div>
+  <div id="invObsah"></div>
+</section>
+
 <section class="panel" id="p-prip" hidden>
   <div class="card block" style="margin-bottom:12px">
     <header><span class="rail" style="--k:#1B8A57"></span><h3>Předem postavené počítače</h3>
@@ -2210,7 +2246,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=319;
+const VERZE=320;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -3204,7 +3240,19 @@ function modelyZNakupu(id,ivse){
   const n=(D.nakupy||[]).filter(x=>x.komp===id&&!x.vratka&&(Number(x.dodano)||0)>0)
     .sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")));
   let zb=ks; const out=[];
-  for(const x of n){
+  /* v320 (#329): co Lukáš napočítal podle výrobců, má přednost před odhadem z nákupů.
+     Navrch jdou jen nákupy, které v napočítaných kusech ještě nebyly. Díly
+     v připravených počítačích výrobce nemají, proto se rozdělují jen volné kusy. */
+  const M=k.modelyInv;
+  if(M&&Array.isArray(M.L)&&M.L.length){
+    const vol=ks-(REZ.get(id)||0); let z=vol>0?vol:ks;
+    const dej=(q,popis,datum)=>{const v=Math.min(q,z); if(v>0&&popis){z-=v; zb-=v; out.push({ks:v,popis,datum})}};
+    for(const x of n){
+      const mel=(M.zn||{})[x.id], q=(Number(x.dodano)||0)-(mel!=null?mel:(String(x.datum||"")<M.datum?1e9:0));
+      if(q>0)dej(q,cistyModel(x.popis),x.datum||"");
+    }
+    for(const x of M.L)dej(x.ks,x.p,M.datum);
+  }else for(const x of n){
     if(zb<=0)break;
     const v=Math.min(Number(x.dodano)||0,zb); zb-=v;
     /* Stejné čištění jako u ručních poznámek, ať se název z nákupu a z poznámky
@@ -3221,7 +3269,9 @@ function modelyHtml(id,maly){
   const L=modelyZNakupu(id); const k=najdiKomp(id);
   /* Jen typy, bez počtů a cen — ty jsou vidět ve vlastních sloupcích. */
   const videno=new Set(); const r=[]; const skryte=skryteModely(k);
-  for(const x of L){ if(!x.popis||videno.has(x.popis))continue; videno.add(x.popis); r.push(esc(x.popis)) }
+  if(k&&k.modelyInv){const m=new Map(); for(const x of L)if(x.popis)m.set(x.popis,(m.get(x.popis)||0)+x.ks);
+    for(const[p,q]of m){videno.add(p); r.push(`<b>${q}×</b> ${esc(p)}`)}}
+  else for(const x of L){ if(!x.popis||videno.has(x.popis))continue; videno.add(x.popis); r.push(esc(x.popis)) }
   if(k&&k.modely)for(const x of k.modely.split("\n").map(y=>cistyModel(y)).filter(y=>y&&!skryte.includes(y))){
     if(!videno.has(x)){videno.add(x); r.push(esc(x))}
   }
@@ -3296,8 +3346,8 @@ function otevriModely(id){
         <span style="${pryc?"text-decoration:line-through":""}">${esc(x.popis)}</span></label></td>
       <td class="num muted" style="width:88px">${esc(x.datum)}</td></tr>`}).join("");
   const chybi=L.find(x=>!x.popis);
-  $("#mBody").innerHTML=`
-    ${odv?`<p class="hint" style="margin:0 0 6px">Odvozeno z nákupů podle stavu skladu (${Number(k.ks)||0} ks).
+  $("#mBody").innerHTML=mvHtml(k)+`
+    ${k.modelyInv?"":odv?`<p class="hint" style="margin:0 0 6px">Odvozeno z nákupů podle stavu skladu (${Number(k.ks)||0} ks).
       <strong>Odškrtni, co už fyzicky nemáš</strong> — přestane se nabízet i v exportu specifikací.</p>
       <div class="tbl"><table style="margin-bottom:14px"><tbody>${odv}${chibiRow(chybi)}</tbody></table></div>`:
       `<p class="hint" style="margin:0 0 10px">K téhle komponentě nemám v Nákupech žádný záznam, ze kterého by šly modely odvodit.</p>`}
@@ -3641,7 +3691,35 @@ function najdiPriplatek(txt){
   const n=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
   const hledej=t=>{for(const p of D.priplatky) if(n(p.eshop)===t||n(p.nazev)===t)return p; return null};
   const t=n(txt);
-  return hledej(t)||(STARE_PRIPLATKY[t]?hledej(n(STARE_PRIPLATKY[t])):null);
+  return hledej(t)||(STARE_PRIPLATKY[t]?hledej(n(STARE_PRIPLATKY[t])):null)
+    ||D.priplatky.find(p=>p.id===(D.priplAlias||{})[t])||null;
+}
+/* v320: příplatek dopsaný do objednávky ručně („850W Gold“) ceník nezná. Lukáš ho
+   v okně odpisu jednou přiřadí a příště se pozná sám. "-" = nic se neodečítá. */
+const priplKlic=x=>String(x||"").replace(/[\s.]+/g," ").trim().toLowerCase();
+const priplNic=x=>(D.priplAlias||{})[priplKlic(x)]==="-";
+let odpisVim=new Set();        // na co už v tomhle odpisu odpověděl
+function zobrazNeznPripl(L){
+  const slova=x=>priplKlic(x).split(/[^a-z0-9á-ž]+/).filter(Boolean);
+  const popis=p=>p.eshop||p.nazev;
+  $("#mTitle").textContent="Co jsou tyhle příplatky?";
+  $("#mBody").innerHTML=`<p class="hint" style="margin:0 0 10px">V objednávce jsou dopsané ručně a ceník je nezná. Vyber, co to je, ať se ze skladu odečte správný díl. Příště se poznají samy.</p>
+    ${L.map((x,i)=>{
+      const moje=x.s?priplatkySestavy(x.s):[], vse=[...moje,...D.priplatky.filter(p=>!moje.includes(p))];
+      const w=slova(x.v), sedi=vse.filter(p=>{const q=slova(popis(p)); return w.length&&w.every(y=>q.includes(y))}),
+        tip=(sedi.some(p=>moje.includes(p))?sedi.filter(p=>moje.includes(p)):sedi).sort((a,b)=>slova(popis(a)).length-slova(popis(b)).length)[0];
+      return `<div class="invObj"><div><b>${esc(x.v)}</b><small>objednávka ${esc(x.C)}${x.s?" · "+esc(x.s.nazev):""}</small></div>
+        <select data-npripl="${i}" style="flex:1 1 240px;width:auto;min-width:0;max-width:100%"><option value="">— vyber —</option><option value="-">nic neodečítat</option>
+        ${vse.map(p=>`<option value="${esc(p.id)}"${p===tip?" selected":""}>${esc(popis(p))}</option>`).join("")}</select></div>`}).join("")}
+    <div class="row" style="gap:8px;margin-top:14px;justify-content:flex-end"><button class="btn btn-sm" id="npZrus">Zrušit</button>
+      <button class="btn btn-sm btn-primary" id="npOk">Uložit a pokračovat</button></div>`;
+  $("#npZrus").onclick=()=>{$("#modal").hidden=true};
+  $("#npOk").onclick=()=>{
+    const S=[...document.querySelectorAll("[data-npripl]")]; if(S.some(e=>!e.value)){toast("Vyber u všech, co to je");return}
+    D.priplAlias=D.priplAlias||{}; S.forEach(e=>{D.priplAlias[priplKlic(L[Number(e.dataset.npripl)].v)]=e.value});
+    $("#modal").hidden=true; persist(); zobrazOdpis();
+  };
+  modalKomp=null; $("#modal").hidden=false;
 }
 /* Skříň se určuje z názvu varianty ("PC skříň: X3 Black Montech"), protože kódy
    X3/X4 mohou být na e-shopu prohozené. Kód je jen záloha, když název chybí. */
@@ -3826,8 +3904,8 @@ function rozpadSestavy(s,kod,poc,skrinNazev){
   return out;
 }
 function kOdpisu(txt){
-  const radky=ocistiSnimky(csvRozdel(txt)); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
-  const dodChybi=[];
+  const radky=Array.isArray(txt)?txt:ocistiSnimky(csvRozdel(txt)); const obj=[]; const suma=new Map(); const chyby=[]; const sluzby=[];
+  const dodChybi=[], neznPripl=[];
   /* Objednávky, ve kterých je počítač. Tam je položka bez kódu rozepsaná část
      ceny; jinde je to doúčtovaný upgrade k počítači z jiné faktury. */
   const sPC=new Set(), sStorno=new Set(), stavyPocty=new Map(), videnObj=new Set();
@@ -3962,7 +4040,8 @@ function kOdpisu(txt){
       const zNazvu=!v&&!!jm; if(zNazvu)v=jm;      // ruční příplatek bez hodnoty
       if(!v)continue;
       const p=najdiPriplatek(v);
-      if(!p){pot+=" ⚠ "+v+(zNazvu?" (prázdná hodnota příplatku)":"");chyby.push(v);continue}
+      if(!p&&priplNic(v)){info+=" · "+v+" se neodečítá";continue}
+      if(!p){pot+=" ⚠ "+v+(zNazvu?" (prázdná hodnota příplatku)":"");chyby.push(v);neznPripl.push({v,C,s});continue}
       const kat=(()=>{for(const[c,a]of Object.entries(D.komponenty))for(const k of a)if(k.id===p.to)return c;})();
       /* Slot Ostatní je přídavný — WiFi, Office nebo ventilátor se přidávají,
          nic nenahrazují. Jinak by třeba WiFi vyřadila z rozpisu Office. */
@@ -3997,7 +4076,7 @@ function kOdpisu(txt){
   nahradWifiDesky(suma,obj,poDat,wifiKand);
   nahradZaskok(suma,obj,poDat);
   nahradRam(suma,obj,poDat);
-  return {obj,suma,chyby:[...new Set(chyby)],sluzby:[...new Set(sluzby)],dodChybi,stavy:[...stavyPocty.entries()]};
+  return {obj,suma,chyby:[...new Set(chyby)],sluzby:[...new Set(sluzby)],dodChybi,neznPripl,stavy:[...stavyPocty.entries()]};
 }
 function nactiSoubor(f){
   if(!f)return;
@@ -4079,15 +4158,23 @@ function zobrazOdpis(){
   $("#pdSum").innerHTML=`<div><div class="muted" style="font-size:11.5px">Položek v souboru</div><div class="price" style="font-size:20px">${R.obj.length}</div></div>
     <div><div class="muted" style="font-size:11.5px">K odepsání</div><div class="price" style="font-size:20px;color:var(--ok)">${nove}</div></div>
     <div><div class="muted" style="font-size:11.5px">Problémů</div><div class="price" style="font-size:20px;color:${R.chyby.length?"var(--bad)":"var(--ink-3)"}">${R.chyby.length}</div></div>`;
-  if(R.chyby.length){
+  if(R.neznPripl.length){zobrazNeznPripl([...new Map(R.neznPripl.map(x=>[priplKlic(x.v),x])).values()]);return}
+  /* Skříň, kterou ceník nezná: odečte se ta z ceníku, stačí to potvrdit jednou. */
+  const skrCh=[...new Set(R.chyby)].filter(x=>/^skříň „/.test(x)&&!odpisVim.has(x));
+  if(skrCh.length){
+    if(!confirm(skrCh.join("\n")+"\n\nPokračovat a odečíst skříň podle kódu z ceníku?"))return;
+    skrCh.forEach(x=>odpisVim.add(x));
+  }
+  const nezKody=[...new Set(R.chyby)].filter(x=>!/^skříň „/.test(x)&&!odpisVim.has(x));
+  if(nezKody.length){
     /* Neznámý kód může být jednorázový stroj mimo ceník. Nabídneme ho označit,
        ať se jím odpis nezasekne a příště se na něj nebude ptát. */
-    const kody=[...new Set(R.chyby)];
+    const kody=nezKody;
     const ano=confirm("Nenapárované kódy: "+kody.join(", ")+
       "\n\nJsou to jednorázové stroje mimo ceník, u kterých se nemá nic odečítat?\n"+
       "OK = označit je tak natrvalo · Storno = nejdřív je založím do ceníku");
     if(ano){
-      D.jednorazove=[...new Set([...(D.jednorazove||[]),...kody])];
+      D.jednorazove=[...new Set([...(D.jednorazove||[]),...kody])]; kody.forEach(x=>odpisVim.add(x));
       persist(); zobrazOdpis();           // přepočítáme, kódy už nebudou blokovat
     } else toast("Založ sestavu nebo komponentu s tím kódem a načti prodeje znovu");
     return}
@@ -4240,7 +4327,7 @@ function renderOdpisStav(){
   </div>`;
 }
 function provedOdpis(){
-  const R=odpisCache; if(!R)return;
+  const R=odpisCache; if(!R)return; odpisVim=new Set(); invProdeje={ok:true,n:0};
   for(const[id,q]of R.suma){const k=najdiKomp(id); if(k)k.ks=(Number(k.ks)||0)-q}
   let maxDat=D.odpisyDo||"", n=0;
   for(const o of R.obj){
@@ -7715,7 +7802,7 @@ function osvezKrizky(){
     if(inp)w.classList.toggle("ma",!!inp.value);
   }
 }
-function renderAll(){osvezKrizky();renderPripravene();renderKomp();renderSest();renderKand();renderSur();renderNakupy();renderRekl();renderNab();renderEssox();renderSklad();renderNast();renderOdpisStav();renderCloud();popisTydnu();renderHistorie();persist()}
+function renderAll(){osvezKrizky();renderPripravene();renderKomp();renderSest();renderKand();renderSur();renderNakupy();renderRekl();renderNab();renderEssox();renderSklad();renderInv();renderNast();renderOdpisStav();renderCloud();popisTydnu();renderHistorie();persist()}
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),1900)}
 
@@ -8678,12 +8765,17 @@ document.addEventListener("click",e=>{
   if(t.id==="modelyZrus"){$("#modal").hidden=true;modelyId=null}
   if(t.id==="modelyOk"){const k=najdiKomp(modelyId);
     if(k){
+      const mvN=mvStav(), mvKl=L=>JSON.stringify(L.filter(x=>x.p||x.ks).map(x=>[x.p,x.ks]));
+      if(mvN.some(x=>x.p&&x.ks==null)){toast("Doplň kusy u všech výrobců");return}
+      if(mvKl(mvN)!==mvKl(mvSeznam(k))){invUlozVyrobce(k,mvN);
+        const s=mvN.reduce((a,x)=>a+(x.ks||0),0), v=(Number(k.ks)||0)-(REZ.get(k.id)||0);
+        if(k.modelyInv&&s!==v)setTimeout(()=>toast(`Pozor: výrobci dávají dohromady ${s}, volných je ${v}`),2200)}
       k.modely=$("#modelyText").value.replace(/\n{3,}/g,"\n\n").trim();
       /* Co je odškrtnuté, si uložíme jako „tohle už nemám". */
       const pryc=[];
       for(const inp of document.querySelectorAll("[data-mskr]"))
         if(!inp.checked)pryc.push(inp.dataset.mskr);
-      k.modelySkryte=pryc;
+      if(document.querySelector("[data-mskr]"))k.modelySkryte=pryc;
     }
     $("#modal").hidden=true;modelyId=null;renderKomp();renderSklad();persist();toast("Uloženo")}
   if(t.id==="pdCloud"){nactiProdejeZCloudu();return}
@@ -8913,18 +9005,14 @@ document.addEventListener("click",e=>{
       if(k.ks==null||k.ks==="")continue;
       rows.push([c,k.nazev,k.ks,k.min??"",r(k.sklad),r(k.novy),r(cena(k)),r(Number(k.ks)*cena(k))]);}
     dl(`sklad-${dnes()}.csv`,csv(rows),"text/csv");toast("Staženo")}
-  /* v313 (#329 inventura k 1. 1. 2027): seznam ke spočítání skladu. Díly se
-     skladem (i externím), po kategoriích a podle názvu, bez cen. ID zůstává,
-     aby šly napočítané kusy po inventuře spárovat zpátky. */
+  /* v313 (#329): seznam ke spočítání na papír, bez cen. Od v320 odděleně kusy v regálu a v počítačích. */
   if(t.id==="expInventura"){
-    const rows=[["Kategorie","Komponenta","ID","Modely","V kalkulačce ks","Externí sklad ks","Napočítáno","Napočítáno externí","Poznámka"]];
-    let n=0;
-    for(const[c,a]of Object.entries(D.komponenty)){
-      const L=a.filter(k=>!k.neomezene&&((k.ks!=null&&k.ks!==""&&Number(k.ks)!==0)||Number(k.ksExt)>0))
-        .sort((x,y)=>String(x.nazev).localeCompare(String(y.nazev),"cs"));
-      for(const k of L){rows.push([c,k.nazev,k.id,modelyProCenik(k).replace(/\n/g," · "),Number(k.ks)||0,Number(k.ksExt)||0,"","",""]);n++}
+    const rows=[["Kategorie","Komponenta","Modely","V regálu podle kalkulačky","V postavených počítačích","Externí sklad","Napočítáno v regálu","Napočítáno externí","Poznámka"]];
+    for(const{k,kat}of invDily()){
+      const rez=REZ.get(k.id)||0, ks=Number(k.ks)||0, ext=Number(k.ksExt)||0; if(!ks&&!ext&&!rez)continue;
+      rows.push([kat,k.nazev,modelyProCenik(k).replace(/\n/g," · "),ks-rez+invDrzi(k.id),rez,ext,"","",""]);
     }
-    dl(`inventura-${dnes()}.csv`,csv(rows),"text/csv");toast(`Inventurní seznam: ${n} dílů`)}
+    dl(`inventura-${dnes()}.csv`,csv(rows),"text/csv");toast(`Seznam na papír: ${rows.length-1} dílů`)}
   if(t.id==="expSur"){
     const rows=[["Příplatek","Z","Na","Rozdíl bez DPH","Marže","Cena s DPH","Pevná"]];
     D.priplatky.forEach(p=>{const c=surPocet(p),f=p.from?najdiKomp(p.from):null,tt=p.to?najdiKomp(p.to):null;
@@ -8967,6 +9055,526 @@ function dl(name,text,mime){
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }));
 }
+
+/* ================= INVENTURA (v320, bestcomp-data #329) =================
+   Lukáš 29. 12. 2026: do kalkulačky přesné stavy volných kusů (bez dílů zastavěných
+   v připravených počítačích), u stejného dílu i víc výrobců, a z toho export pro
+   účetní, ve kterém si čísla ještě upraví.
+   1. Příprava – odepsané prodeje, přidané dodávky, správně připravené počítače.
+   2. Počítání – píše se jen to, co leží volně. Ukládá se průběžně, jde i na mobilu.
+   3. Zápis – nejdřív rozdíly, teprve pak se přepíše sklad. Jde vrátit.
+   4. Pro účetní – kopie zapsaného stavu. Úprava tady sklad nemění a chce důvod.
+   Zaplacená objednávka se ze skladu odepisuje dřív, než se počítač postaví. Její díly
+   proto při počítání ještě leží v regálu, i když je kalkulačka už nepočítá – Lukáš
+   u každé čekající objednávky řekne, jestli leží v dílech, stojí postavená, nebo odešla.
+   Kus prodaný nebo naskladněný mezi napočítáním a zápisem se započítá sám: u každého
+   čísla se pamatuje, kolik kusů měla kalkulačka ve chvíli, kdy se napsalo. */
+var invKrok, invKat, invQ, invJen, invProdeje, invNul, invZaskNe;
+const invCislo=x=>x==null||x===""?null:Math.max(0,Math.round(Number(x)||0));
+function invDily(){
+  const out=[];
+  for(const[kat,arr]of Object.entries(D.komponenty)){
+    const L=arr.filter(k=>!k.neomezene).sort((a,b)=>(kat==="RAM"||kat==="SSD")
+      ?(gen(a.nazev)-gen(b.nazev)||kap(a.nazev)-kap(b.nazev)||COLL.compare(a.nazev,b.nazev))
+      :COLL.compare(a.nazev||"",b.nazev||""));
+    for(const k of L)out.push({k,kat});
+  }
+  return out;
+}
+const invP=id=>(D.inventura&&D.inventura.pol&&D.inventura.pol[id])||null;
+const invHotovo=p=>!!p&&p.n!=null;
+const invBezi=()=>!!(D.inventura&&D.inventura.od);
+function invRozdelana(){return D.inventura||(D.inventura={od:null,stavK:invVychoziDen(),pol:{},obj:{}})}
+/* Od kdy je čekající objednávka odepsaná. Díly spočítané předtím se nesmí odečíst dvakrát. */
+function invOznacObj(){
+  const I=D.inventura; if(!I)return;
+  for(const o of Object.values(I.obj||(I.obj={})))
+    if(!o.odeps&&o.klice.some(k=>D.odpisy.includes(k)))o.odeps=new Date().toISOString();
+}
+/* Kusy, které kalkulačka už odepsala, ale leží v regálu pro objednávku. */
+function invDrzi(id,kdy){
+  const I=D.inventura; let n=0; if(!I)return 0;
+  for(const o of Object.values(I.obj||{}))if(o.s==="lezi"&&o.odeps&&(!kdy||o.odeps<=kdy))n+=Number(o.dil[id])||0;
+  return n;
+}
+function invZalozPol(k){
+  const I=D.inventura; if(!I)return null;
+  return I.pol[k.id]||(I.pol[k.id]={n:null,ext:null,vyr:[]});
+}
+/* Zapamatuje stav kalkulačky ve chvíli počítání – pohyb do zápisu se pak přičte. */
+function invZaklad(k,p){p.ksPri=Number(k.ks)||0;p.rezPri=REZ.get(k.id)||0;p.kdy=new Date().toISOString()}
+function invSoucetVyr(p){return (p.vyr||[]).reduce((a,x)=>a+(Number(x.ks)||0),0)}
+const invMaVyr=p=>!!p&&(p.vyr||[]).length>0;
+/* Nový stav skladu podle napočítaného. */
+function invNovy(k,p){
+  const ks=Number(k.ks)||0, ext=Number(k.ksExt)||0;
+  const pohyb=p&&p.n!=null?ks-(Number(p.ksPri)||0):0;
+  return {ks:p&&p.n!=null?p.n+(Number(p.rezPri)||0)-invDrzi(k.id,p.kdy)+pohyb:ks,pohyb,
+    ext:p&&p.ext!=null?Math.max(0,p.ext+ext-(Number(p.extPri)||0)):ext};
+}
+/* Názvy, pod kterými se díl kupoval – na telefonu stačí ťuknout místo psaní. */
+function invZnameModely(id,krome){
+  const m=[]; const ma=new Set((krome||[]).map(x=>String(x).toLowerCase()));
+  for(const x of [...(D.nakupy||[])].filter(x=>x.komp===id).sort((a,b)=>String(b.datum||"").localeCompare(String(a.datum||"")))){
+    const s=cistyModel(x.popis); if(!s||ma.has(s.toLowerCase()))continue;
+    ma.add(s.toLowerCase()); m.push(s); if(m.length>=6)break;
+  }
+  return m;
+}
+/* Které nákupy už jsou v napočítaných kusech zahrnuté (viz modelyZNakupu). */
+function invZnNakupy(id,den){
+  const od=new Date(new Date(den).getTime()-120*864e5).toISOString().slice(0,10), z={};
+  for(const x of (D.nakupy||[]))
+    if(x.komp===id&&(String(x.datum||"")>=od||(Number(x.ks)||0)>(Number(x.dodano)||0)))z[x.id]=Number(x.dodano)||0;
+  return z;
+}
+function invUlozVyrobce(k,L){
+  const c=(L||[]).map(x=>({p:cistyModel(x.p)||String(x.p||"").trim(),ks:invCislo(x.ks)||0})).filter(x=>x.p&&x.ks>0);
+  if(!c.length){delete k.modelyInv;return}
+  const den=dnesLokalne();
+  k.modelyInv={datum:den,L:c,zn:invZnNakupy(k.id,den)};
+  /* Co teď Lukáš napočítal, nesmí zůstat na seznamu „už nemám“. */
+  k.modelySkryte=skryteModely(k).filter(s=>!c.some(x=>x.p===s));
+}
+/* Nákupní cena bez DPH: průměr posledních nákupů, které dají tolik kusů; když je
+   nákupy nepokryjí, skladová cena. Ceny v kalkulačce se tím nemění. */
+function invCena(k,ks){
+  const r=ks>0?prumerZNakupu(k,ks):null;
+  const c=r&&!r.chybi?r.prum:(Number(k.sklad)||(r?r.prum:0));
+  return Math.round(bezDph(c)*100)/100;
+}
+function invPocitace(){
+  const m=new Map();
+  for(const pc of (D.pripravene||[])){
+    const vl=pc.typ==="vlastni", s=vl?null:D.sestavy.find(x=>x.id===pc.sest); if(!vl&&!s)continue;
+    let c=0;
+    if(vl)c=bezDph(Number(pc.nakup)||0);
+    else for(const[i,q]of pripravenyRozpis(pc)){const k=najdiKomp(i); if(k)c+=q*invCena(k,Math.max(1,Number(k.ks)||0))}
+    const skr=pc.skrin?(najdiKomp(pc.skrin)||{}).nazev||"":"";
+    const n=(vl?(pc.nazev||"Vlastní sestava"):s.nazev)+(skr?" · "+skr:"");
+    const kl=n+"|"+Math.round(c); const g=m.get(kl);
+    if(g)g.ks++; else m.set(kl,{nazev:n,ks:1,cena:Math.round(c*100)/100});
+  }
+  const stoji=Object.entries((D.inventura&&D.inventura.obj)||{}).filter(([,o])=>o.s==="stoji").map(([C,o])=>{
+    let c=0; for(const[i,q]of Object.entries(o.dil)){const k=najdiKomp(i); if(k)c+=q*invCena(k,Math.max(q,Number(k.ks)||0))}
+    return {nazev:o.nazev+" · na objednávku "+C,ks:1,cena:Math.round(c*100)/100}});
+  return [...[...m.values()].sort((a,b)=>COLL.compare(a.nazev,b.nazev)),...stoji];
+}
+const invPosledni=()=>{const L=D.inventury||[]; return L.length?L[L.length-1]:null};
+const invCas=x=>x?new Date(x).toLocaleString("cs-CZ",{day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+
+/* ---------- vykreslení ---------- */
+function renderInv(){
+  const el=$("#invObsah"); if(!el)return;
+  if(!Array.isArray(D.inventury))D.inventury=[];
+  REZ=rezervace(); invOznacObj();
+  if(!invKrok)invKrok=invBezi()?2:(invPosledni()?4:1);
+  if((invKrok===2||invKrok===3)&&!invBezi())invKrok=1;
+  if(invKrok===4&&!invPosledni())invKrok=invBezi()?2:1;
+  const kroky=[[1,"Příprava",true],[2,"Počítání",invBezi()],[3,"Zápis do skladu",invBezi()],[4,"Pro účetní",!!invPosledni()]];
+  $("#invKroky").innerHTML=kroky.map(([n,t,jde])=>
+    `<button class="fchip" data-invkrok="${n}" aria-pressed="${invKrok===n}" ${jde?"":"disabled"}>${n}. ${t}</button>`).join("");
+  el.innerHTML=invKrok===1?invPriprava():invKrok===2?invPocitani():invKrok===3?invZapis():invUcetni();
+  if(invKrok===2)invSeznam();
+  if(invKrok===4)invUcSoucet();
+}
+function invPriprava(){
+  const zask=kZaskladneni(), pc=(D.pripravene||[]).length, posl=invPosledni(), P=invProdeje, I=D.inventura;
+  const ob=Object.entries((I&&I.obj)||{}).sort((a,b)=>COLL.compare(a[0],b[0])), leziNe=ob.filter(([,o])=>o.s==="lezi"&&!o.odeps).length;
+  const rad=(ok,t,b)=>`<div class="invBod ${ok===true?"ok":ok===false?"ne":""}"><span>${ok===true?"✓":ok===false?"!":"?"}</span><div>${t}</div>${b||""}</div>`;
+  const volba=(C,o,s,t)=>`<button class="fchip" data-invobj="${esc(C)}" data-s="${s}" aria-pressed="${o.s===s}">${t}</button>`;
+  return `<div class="card" style="padding:14px">
+    <h3 style="margin-bottom:4px">Než začneš počítat</h3>
+    <p class="hint" style="margin:0 0 10px">Tohle musí sedět, jinak by se něco počítalo dvakrát.</p>
+    ${rad(P&&P.ok?P.n===0:null,P?(P.ok?(P.n?`<b>${P.n} prodaných položek ještě není odepsaných.</b> Odepiš je v Prodejích jako vždycky, tlačítkem Načíst prodeje z cloudu.`
+        :"<b>Prodeje jsou odepsané.</b>"):esc(P.text)):"<b>Prodeje a objednávky:</b> zjisti, co ještě není odepsané a co čeká na stavbu.",
+      `<button class="btn btn-sm" data-invakce="${P&&P.ok&&P.n?"prodeje":"zjisti"}">${P&&P.ok&&P.n?"Otevřít Prodeje":"Zjistit"}</button>`)}
+    ${ob.length?`<div class="invBod"><span>${ob.length}</span><div><b>Objednávky, které ještě neodešly.</b> Kde je počítač teď? Kalkulačka už má jeho díly odepsané, ale v regálu ještě můžou ležet.
+        ${ob.map(([C,o])=>`<div class="invObj"><div><b>${esc(C)}</b> ${esc(o.nazev)}<small>${czDatum(o.dat)} · ${esc(o.stav)}</small></div>
+          <div class="filtrRada" style="margin:0">${volba(C,o,"lezi","leží v dílech")}${volba(C,o,"stoji","postavený, stojí tady")}${volba(C,o,"pryc","už odešel")}</div></div>`).join("")}</div></div>`:""}
+    ${rad(!zask.length,zask.length?`<b>${zask.length} ${zask.length===1?"dodaný díl ještě není":zask.length<5?"dodané díly ještě nejsou":"dodaných dílů ještě není"} ve skladu.</b> Přidej ${zask.length===1?"ho":"je"}.`
+        :"<b>Všechny dodávky jsou ve skladu.</b>",zask.length?`<button class="btn btn-sm" data-invakce="zaskladnit">Ukázat</button>`:"")}
+    ${rad(null,`<b>Připravené počítače: ${pc}.</b> Zkontroluj, že jich hotových na prodej stojí přesně tolik.`,
+      `<button class="btn btn-sm" data-invakce="pripravene">Otevřít Připraveno</button>`)}
+    <div class="row" style="margin-top:14px;gap:10px">
+      <label class="row" style="gap:6px;font-size:13px">Inventura ke dni
+        <input type="date" id="invStavK" value="${esc((I&&I.stavK)||invVychoziDen())}" style="width:150px"></label>
+      ${invBezi()?`<button class="btn btn-primary" data-invkrok="2">Pokračovat v počítání</button>
+        <button class="btn btn-sm" data-invakce="zahodit">Zahodit rozdělanou</button>`
+        :`<button class="btn btn-primary" data-invakce="zacit">Začít počítat</button>`}
+    </div>
+    ${leziNe?`<p class="hint" style="margin:10px 0 0">${leziNe} z těchto objednávek kalkulačka ještě neodepsala. Nevadí, spočítej i jejich díly a odepíšou se později samy.</p>`:""}
+    <p class="hint" style="margin:10px 0 0">Nejlepší je počítat dřív, než v novém roce první díl odejde nebo přijde. Stav pak platí i k 31. 12.</p>
+    ${posl?`<p class="hint" style="margin:10px 0 0">Poslední inventura: zapsaná ${esc(invCas(posl.zapsano))}, ke dni ${czDatum(posl.stavK)}.
+      <button class="btn btn-sm" data-invakce="zpet">Vrátit poslední zápis</button></p>`:""}</div>`;
+}
+/* Inventura v lednu a únoru patří k 31. 12. minulého roku. */
+function invVychoziDen(){const d=new Date(); return d.getMonth()<2?(d.getFullYear()-1)+"-12-31":(d.getMonth()===11?d.getFullYear()+"-12-31":dnesLokalne())}
+function invPocitani(){
+  return `<div class="row" style="gap:8px;margin-bottom:8px">
+      <span class="hledat" data-obal="invHledat" style="flex:1 1 200px;max-width:340px"><input type="text" id="invHledat" placeholder="Hledat díl…" value="${esc(invQ||"")}"><button class="smaz" data-smaz="invHledat" title="Zrušit hledání" aria-label="Zrušit hledání">×</button></span>
+      <label class="row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="invJen" ${invJen?"checked":""} style="width:auto"> jen nespočítané</label>
+      <button class="btn btn-sm" id="expInventura" title="Seznam dílů s prázdným sloupcem, na papír nebo do Excelu">Seznam na papír ↓</button></div>
+    <div class="filtrRada" id="invFiltr" style="margin:0 0 10px"></div>
+    <p class="hint" style="margin:0 0 10px">Piš všechny kusy, které leží v regálu. Díly v postavených počítačích nepočítej, o těch kalkulačka ví.
+      Máš víc výrobců? Ťukni na výrobce a napiš kusy ke každému, součet se udělá sám.</p>
+    <div id="invSeznam"></div>
+    <div class="invLista"><div id="invStav"></div><button class="btn btn-primary" data-invkrok="3">Zkontrolovat rozdíly</button></div>`;
+}
+function invSeznam(){
+  const vse=invDily(), q=(invQ||"").trim().toLowerCase(), kats={};
+  for(const x of vse){const g=kats[x.kat]=kats[x.kat]||{n:0,h:0}; g.n++; if(invHotovo(invP(x.k.id)))g.h++}
+  if(invKat&&!kats[invKat])invKat="";
+  $("#invFiltr").innerHTML=`<button class="fchip" data-invkat="" aria-pressed="${!invKat}">Vše</button>`+Object.entries(kats).map(([c,g])=>
+    `<button class="fchip" data-invkat="${esc(c)}" aria-pressed="${invKat===c}">${esc(c)}<span class="n">${g.h}/${g.n}</span></button>`).join("");
+  const L=vse.filter(x=>(!invKat||x.kat===invKat)&&(!invJen||!invHotovo(invP(x.k.id)))
+    &&(!q||(x.k.nazev+" "+modelyTexty(x.k.id).join(" ")).toLowerCase().includes(q)));
+  let kat=null;
+  $("#invSeznam").innerHTML=L.map(x=>{
+    const h=x.kat!==kat?`<h3 class="invKat">${esc(x.kat)}</h3>`:""; kat=x.kat;
+    return h+invKarta(x.k);
+  }).join("")||`<div class="card" style="padding:22px;text-align:center;color:var(--ink-3)">${invJen?"Všechno je spočítané.":"Nic neodpovídá hledání."}</div>`;
+  invStavLista();
+}
+function invStavLista(){
+  const el=$("#invStav"); if(!el)return;
+  const vse=invDily(), h=vse.filter(x=>invHotovo(invP(x.k.id))).length;
+  el.innerHTML=`<b>${h} z ${vse.length}</b> spočítáno`;
+}
+function invRozdilHtml(k,p){
+  if(!invHotovo(p))return "";
+  const d=invNovy(k,p).ks-(Number(k.ks)||0);
+  return d===0?`<span class="invR ok">sedí</span>`:`<span class="invR ${d>0?"plus":"minus"}">${d>0?"+":"−"}${Math.abs(d)}</span>`;
+}
+function invKarta(k){
+  const p=invP(k.id), rez=REZ.get(k.id)||0, drzi=invDrzi(k.id), vol=(Number(k.ks)||0)-rez+drzi, ext=Number(k.ksExt)||0;
+  const vyr=(p&&p.vyr)||[], ma=vyr.length>0;
+  const zname=invZnameModely(k.id,vyr.map(x=>x.p)).slice(0,ma?3:4);
+  return `<div class="card invK${invHotovo(p)?" hot":""}" data-invk="${esc(k.id)}">
+    <div class="invH"><div><b>${esc(k.nazev)}</b>
+        <small>podle kalkulačky ${vol} v regálu${drzi?`, z toho ${drzi} na objednávky`:""}${rez?` · ${rez} v počítačích`:""}${ext?` · ${ext} v externím skladu`:""}</small></div>
+      <span data-invr>${invRozdilHtml(k,p)}</span>
+      <label class="invN"><span>v regálu</span><input type="number" inputmode="numeric" min="0" data-invn="${esc(k.id)}" value="${p&&p.n!=null?p.n:""}" ${ma?"readonly title=\"Součet výrobců\"":""} placeholder="?"></label>
+      ${ext||(p&&p.ext!=null)?`<label class="invN"><span>externí</span><input type="number" inputmode="numeric" min="0" data-inve="${esc(k.id)}" value="${p&&p.ext!=null?p.ext:""}" placeholder="${ext}"></label>`:""}
+    </div>
+    ${vyr.map((x,i)=>`<div class="invV"><input type="text" data-invvp="${i}" value="${esc(x.p)}" placeholder="výrobce a model, např. Gigabyte Gaming OC">
+      <input type="number" inputmode="numeric" min="0" data-invvk="${i}" value="${x.ks??""}" placeholder="ks"><button class="icon-x" data-invvx="${i}" aria-label="Odebrat výrobce">×</button></div>`).join("")}
+    <div class="invCh">${zname.map(m=>`<button data-invm="${esc(m)}" title="${esc(m)}">+ ${esc(m.length>34?m.slice(0,33)+"…":m)}</button>`).join("")}<button data-invm="">+ ${ma||zname.length?"jiný výrobce":"výrobce"}</button></div>
+  </div>`;
+}
+function invObnovKartu(id,fokus){
+  const c=[...document.querySelectorAll("[data-invk]")].find(x=>x.dataset.invk===id), k=najdiKomp(id); if(!c||!k)return;
+  const t=document.createElement("div"); t.innerHTML=invKarta(k); const n=t.firstElementChild; c.replaceWith(n);
+  if(fokus){const f=n.querySelector(fokus); if(f)f.focus()}
+  invStavLista();
+}
+/* Jen čísla kolem pole, ve kterém se píše – překreslit kartu by vzalo kurzor. */
+function invPoPsani(c,k){
+  const p=invP(k.id); const r=c.querySelector("[data-invr]"); if(r)r.innerHTML=invRozdilHtml(k,p);
+  c.classList.toggle("hot",invHotovo(p));
+  if(invMaVyr(p)){const n=c.querySelector("[data-invn]"); if(n)n.value=p.n==null?"":p.n}
+  invStavLista(); persist();
+}
+function invZmeny(){
+  const out=[];
+  for(const{k,kat}of invDily()){
+    const p=invP(k.id), rez=REZ.get(k.id)||0, ks=Number(k.ks)||0, ext=Number(k.ksExt)||0;
+    const poc=invHotovo(p), N=invNovy(k,p);
+    let po=N.ks; if(!poc&&invNul)po=rez-invDrzi(k.id);
+    out.push({k,kat,p,rez,drzi:invDrzi(k.id),poc,pohyb:N.pohyb,pred:ks,po,extPred:ext,extPo:N.ext});
+  }
+  return out;
+}
+/* Dodané, ale nepřidané do skladu, a přitom napočítané: v regálu už jsou zahrnuté. */
+function invZaskl(){return kZaskladneni().filter(x=>{const p=invP(x.k.id); return p&&(x.ext?p.ext!=null:p.n!=null)})}
+function invZapis(){
+  const zask=invZaskl(); if(!invZaskNe)invZaskNe=new Set();
+  const Z=invZmeny(), ne=Z.filter(x=>!x.poc), roz=Z.filter(x=>x.po!==x.pred||x.extPo!==x.extPred);
+  const zmin=ne.filter(x=>x.pred-x.rez<0).length;
+  return `<div class="card" style="padding:14px;margin-bottom:12px">
+    <h3 style="margin-bottom:6px">Co se ve skladu změní</h3>
+    <p style="margin:0 0 8px;font-size:13.5px">Spočítáno <b>${Z.length-ne.length} z ${Z.length}</b> dílů, jinak než v kalkulačce je <b>${roz.length}</b>.</p>
+    ${ne.length?`<div class="invBod ne"><span>!</span><div><b>${ne.length} ${ne.length===1?"díl není spočítaný":ne.length<5?"díly nejsou spočítané":"dílů není spočítaných"}.</b>
+        ${zmin?`Z toho ${zmin} má v kalkulačce volných kusů v mínusu.`:""}
+        <label class="row" style="gap:6px;margin-top:6px;cursor:pointer"><input type="radio" name="invNul" value="0" ${invNul?"":"checked"} style="width:auto"> nechat, jak jsou</label>
+        <label class="row" style="gap:6px;margin-top:4px;cursor:pointer"><input type="radio" name="invNul" value="1" ${invNul?"checked":""} style="width:auto"> nemám je, zapsat 0 volných</label></div></div>`:""}
+    ${zask.length?`<div class="invBod ne"><span>!</span><div><b>Dodané, ale ještě nepřidané do skladu.</b> Nech zaškrtnuté, co už máš v napočítaných kusech. Podruhé se to pak nepřičte.
+        ${zask.map(x=>{const id=x.k.id+(x.ext?"|ext":""); return `<label class="row" style="gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" data-invzask="${esc(id)}" ${invZaskNe.has(id)?"":"checked"} style="width:auto"> ${esc(x.k.nazev)} ${x.pridat} ks${x.ext?" (externí sklad)":""}</label>`}).join("")}</div></div>`:""}
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-primary" data-invakce="zapsat">Zapsat do skladu</button>
+      <button class="btn" data-invkrok="2">Zpátky k počítání</button></div></div>
+    ${roz.length?`<div class="card tbl"><table><thead><tr><th>Díl</th><th>V regálu dřív</th><th>V regálu nově</th><th>Rozdíl</th><th>V počítačích</th><th>Externí</th></tr></thead><tbody>
+      ${roz.map(x=>{const a=x.pred-x.rez+x.drzi,b=x.po-x.rez+x.drzi,d=b-a;
+        return `<tr><td>${esc(x.k.nazev)}<div class="muted" style="font-size:11px">${esc(x.kat)}${x.poc?"":" · nespočítáno"}${x.drzi?` · ${x.drzi} na objednávky`:""}${x.pohyb?` · od spočítání ${x.pohyb>0?"přibylo":"ubylo"} ${Math.abs(x.pohyb)}`:""}</div></td>
+          <td class="r num">${a}</td><td class="r num" style="font-weight:700">${b}</td><td class="r num" style="color:${d<0?"var(--bad)":"var(--ok)"}">${d>0?"+":""}${d}</td>
+          <td class="r num muted">${x.rez||"—"}</td><td class="r num">${x.extPo!==x.extPred?x.extPred+" → "+x.extPo:(x.extPred||"—")}</td></tr>`}).join("")}
+      </tbody></table></div>`:""}`;
+}
+function invProvedZapis(){
+  const I=D.inventura; if(!I)return;
+  REZ=rezervace(); invOznacObj();
+  const Z=invZmeny(), ted=new Date().toISOString(), pocitace=invPocitace();
+  const zmeny=[], radky=[], zaskl=[];
+  for(const x of invZaskl()){
+    if(invZaskNe&&invZaskNe.has(x.k.id+(x.ext?"|ext":"")))continue;
+    for(const n of x.rad){zaskl.push({id:n.id,zaskl:n.zaskl??null}); n.zaskl=Number(n.dodano)||0}
+  }
+  for(const x of Z){
+    const k=x.k;
+    if(x.po!==x.pred||x.extPo!==x.extPred||x.poc)
+      zmeny.push({id:k.id,nazev:k.nazev,pred:x.pred,po:x.po,extPred:x.extPred,extPo:x.extPo,nul:k.ks==null||k.ks==="",mPred:k.modelyInv||null,sPred:skryteModely(k)});
+    if(x.poc||invNul)k.ks=x.po;
+    if(x.extPo!==x.extPred)k.ksExt=x.extPo;
+    if(x.poc)invUlozVyrobce(k,x.p.vyr);
+    const vol=Math.max(0,(x.poc||invNul?x.po:x.pred)-x.rez+x.drzi), ext=x.extPo;
+    if(vol+ext>0)radky.push({id:k.id,kat:x.kat,nazev:k.nazev,vol,ext,cena:invCena(k,vol+ext),
+      vyr:x.poc?((k.modelyInv&&k.modelyInv.L)||[]).map(v=>({p:v.p,ks:v.ks})):[],poc:x.poc||!!invNul});
+  }
+  const spoc=Object.values(I.pol).map(p=>p.kdy).filter(Boolean).sort();
+  D.inventury.push({id:uid(),stavK:I.stavK,od:spoc[0]||I.od,do:spoc[spoc.length-1]||ted,zapsano:ted,zmeny,radky,zaskl,pocitace,uc:{},rozprac:I});
+  /* Dvě poslední stačí, ať soubor s daty neroste. */
+  D.inventury=D.inventury.slice(-2); if(D.inventury.length>1)delete D.inventury[0].rozprac;
+  D.inventura=null; invNul=false; invZaskNe=null; invProdeje=null; invKrok=4;
+  renderAll(); window.scrollTo({top:0}); toast("Sklad přepsaný podle inventury");
+}
+function invVratit(){
+  const S=invPosledni(); if(!S)return;
+  for(const z of S.zmeny){const k=najdiKomp(z.id); if(!k)continue;
+    /* Rozdílem, ne natvrdo – prodej odepsaný po inventuře musí zůstat odepsaný. */
+    const ks=(Number(k.ks)||0)+z.pred-z.po; k.ks=z.nul&&ks===0?null:ks;
+    k.ksExt=(Number(k.ksExt)||0)+z.extPred-z.extPo;
+    if(z.mPred)k.modelyInv=z.mPred; else delete k.modelyInv;
+    k.modelySkryte=z.sPred||[];
+  }
+  for(const z of S.zaskl||[]){const n=D.nakupy.find(x=>x.id===z.id); if(n)n.zaskl=z.zaskl}
+  D.inventury=D.inventury.filter(x=>x!==S);
+  if(S.rozprac&&!invBezi())D.inventura=S.rozprac;
+  invKrok=invBezi()?2:1; renderAll(); toast("Sklad je zpátky jako před inventurou");
+}
+/* ---------- pro účetní ---------- */
+const invUcKs=(S,x)=>{const u=S.uc[x.id]; return u&&u.ks!=null?u.ks:x.vol+x.ext};
+const invUcZmena=(S,x)=>invUcKs(S,x)!==x.vol+x.ext;
+function invUcetni(){
+  const S=invPosledni(); let kat=null;
+  return `<div class="card" style="padding:14px;margin-bottom:12px">
+    <h3 style="margin-bottom:4px">Export pro účetní ke dni ${czDatum(S.stavK)}</h3>
+    <p class="hint" style="margin:0 0 10px">Úprava ve sloupci Pro účetní sklad v kalkulačce nemění. Ke každé napiš důvod, třeba vadný kus nebo osobní použití, ukáže se v poznámce.
+      Do účetnictví patří kusy, které firma ke dni inventury opravdu měla.</p>
+    <div class="row" id="invUcSum" style="gap:24px;margin-bottom:12px"></div>
+    <div class="row" style="gap:8px"><button class="btn btn-primary" data-invakce="xlsx">Stáhnout Excel pro účetní</button>
+      <button class="btn btn-sm" data-invakce="novaInv">Nová inventura</button>
+      <button class="btn btn-sm" data-invakce="zpet">Vrátit zápis do skladu</button></div>
+    <p class="hint" style="margin:10px 0 0">Zapsáno ${esc(invCas(S.zapsano))}. V Excelu jde čísla ještě přepsat, součty se dopočítají samy.</p></div>
+    <div class="card tbl"><table id="invUcTab"><thead><tr><th>Díl</th><th>Skutečně</th><th>Pro účetní</th><th>Cena bez DPH</th><th>Hodnota</th><th style="text-align:left">Důvod úpravy</th></tr></thead><tbody>
+    ${S.radky.map(x=>{const z=invUcZmena(S,x), h=x.kat!==kat?`<tr><td colspan="6" style="background:#F4F6F9;font-weight:700">${esc(x.kat)}</td></tr>`:""; kat=x.kat;
+      return h+`<tr data-invu="${esc(x.id)}"${z?' class="zm"':""}><td>${esc(x.nazev)}<div class="muted" style="font-size:11px">${x.vyr.length?x.vyr.map(v=>v.ks+"× "+esc(v.p)).join("<br>"):""}${x.ext?(x.vyr.length?"<br>":"")+"z toho "+x.ext+" v externím skladu":""}${x.poc?"":" nespočítáno, stav z kalkulačky"}</div></td>
+        <td class="r num">${x.vol+x.ext}</td><td class="r"><input type="number" class="px" inputmode="numeric" min="0" data-invuk value="${invUcKs(S,x)}"></td>
+        <td class="r num">${x.cena?x.cena.toLocaleString("cs-CZ",{minimumFractionDigits:2}):'<span style="color:var(--bad)">chybí</span>'}</td><td class="r num" data-invuh style="white-space:nowrap">${kc(invUcKs(S,x)*x.cena)}</td>
+        <td><input type="text" data-invud value="${esc((S.uc[x.id]||{}).duvod||"")}" placeholder="${z?"napiš důvod":""}" ${z?"":"disabled"} style="min-width:150px"></td></tr>`}).join("")}
+    </tbody></table></div>
+    ${S.pocitace.length?`<h3 style="margin:16px 0 8px">Připravené počítače <span class="muted" style="font-weight:400;font-size:12.5px">jdou na druhý list</span></h3>
+    <div class="card tbl"><table><thead><tr><th>Počítač</th><th>Ks</th><th>Díly bez DPH</th></tr></thead><tbody>
+      ${S.pocitace.map(x=>`<tr><td>${esc(x.nazev)}</td><td class="r num">${x.ks}</td><td class="r num">${kc(x.ks*x.cena)}</td></tr>`).join("")}</tbody></table></div>`:""}`;
+}
+function invUcSoucet(){
+  const S=invPosledni(), el=$("#invUcSum"); if(!S||!el)return;
+  let ks=0,h=0,sk=0; for(const x of S.radky){const n=invUcKs(S,x); ks+=n; h+=n*x.cena; sk+=(x.vol+x.ext)*x.cena}
+  const p=S.pocitace.reduce((a,x)=>a+x.ks*x.cena,0), b=(t,v,m)=>`<div><div class="muted" style="font-size:11.5px">${t}</div><div class="price" style="font-size:20px">${v}</div>${m?`<div class="muted" style="font-size:11.5px">${m}</div>`:""}</div>`;
+  el.innerHTML=b("Díly pro účetní, bez DPH",kc(h),ks+" ks"+(Math.round(h)!==Math.round(sk)?" · skutečně "+kc(sk):""))+b("Připravené počítače",kc(p),S.pocitace.reduce((a,x)=>a+x.ks,0)+" ks")+b("Celkem",kc(h+p));
+}
+function invXlsx(){
+  const S=invPosledni(); if(!S)return;
+  const bez=S.radky.filter(x=>invUcZmena(S,x)&&!String((S.uc[x.id]||{}).duvod||"").trim());
+  if(bez.length){
+    toast(`Napiš ještě důvod: ${bez[0].nazev}${bez.length>1?` a další ${bez.length-1}`:""}`);
+    const r=[...document.querySelectorAll("[data-invu]")].find(x=>x.dataset.invu===bez[0].id), i=r&&r.querySelector("[data-invud]"); if(i){i.scrollIntoView({block:"center"});i.focus()}
+    return;
+  }
+  const B=(v,s)=>({v,s}), hl=L=>L.map(x=>B(x,4));
+  const R=[[B("Inventurní soupis zásob ke dni "+czDatum(S.stavK),1)],
+    ["Inventura zahájena "+invCas(S.od)+", ukončena "+invCas(S.do)+". Stav zjištěn fyzickým počítáním."],
+    ["Ocenění: průměrná nákupní cena bez DPH podle posledních nákupů. Díly v připravených počítačích jsou na druhém listu."],[],
+    hl(["Kategorie","Díl","Výrobce a model","Kusů","Cena za kus bez DPH","Hodnota bez DPH","Poznámka"])];
+  const prvni=R.length+1;
+  for(const x of S.radky){
+    const n=invUcKs(S,x), z=invUcZmena(S,x); if(!n&&!z)continue;
+    const zakl=[x.ext?"z toho "+x.ext+" ks v externím skladu":"",x.poc?"":"nespočítáno, stav z evidence",z?String(S.uc[x.id].duvod).trim():""].filter(Boolean).join("; ");
+    const dalsi=x.vyr.reduce((a,v)=>a+v.ks,0);
+    const casti=!z&&x.vyr.length?[...x.vyr.map(v=>[v.p,v.ks]),...(n>dalsi?[["",n-dalsi]]:[])]:[[x.vyr.map(v=>v.p).join(", "),n]];
+    casti.forEach(([p,ks],i)=>{const r=R.length+1;
+      R.push([x.kat,x.nazev,p,ks,B(x.cena,2),{f:`D${r}*E${r}`,v:Math.round(ks*x.cena*100)/100,s:2},i?"":zakl])});
+  }
+  const posl=R.length, sum=(c,a,b,v,s)=>({f:b>=a?`SUM(${c}${a}:${c}${b})`:"0",v,s});
+  const vD=S.radky.reduce((a,x)=>a+Math.round(invUcKs(S,x)*x.cena*100)/100,0), kD=S.radky.reduce((a,x)=>a+invUcKs(S,x),0);
+  R.push([B("Celkem díly",1),"","",sum("D",prvni,posl,kD,1),"",sum("F",prvni,posl,Math.round(vD*100)/100,3),""]);
+  const podpis=[[],["Za zjištění skutečného stavu odpovídá (jméno a podpis):"],[],["Za provedení inventury odpovídá (jméno a podpis):"]];
+  R.push(...podpis);
+  const P=[[B("Připravené počítače ke dni "+czDatum(S.stavK),1)],["Ocenění: nákupní ceny osazených dílů bez DPH, bez práce."],[],hl(["Počítač","Kusů","Díly na kus bez DPH","Hodnota bez DPH","Poznámka"])];
+  const p1=P.length+1;
+  for(const x of S.pocitace){const r=P.length+1; P.push([x.nazev,x.ks,B(x.cena,2),{f:`B${r}*C${r}`,v:Math.round(x.ks*x.cena*100)/100,s:2},""])}
+  P.push([B("Celkem počítače",1),sum("B",p1,P.length,S.pocitace.reduce((a,x)=>a+x.ks,0),1),"",sum("D",p1,P.length,Math.round(S.pocitace.reduce((a,x)=>a+x.ks*x.cena,0)*100)/100,3),""]);
+  dl(`inventura-${S.stavK}.xlsx`,xlsxSoubor([{nazev:"Díly",sirky:[16,30,52,9,20,18,46],radky:R,hlava:5},{nazev:"Připravené počítače",sirky:[60,9,22,18,40],radky:P,hlava:4}]),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  toast("Excel stažený");
+}
+/* Malý zapisovač .xlsx bez knihovny: buňka = text | číslo | {v,s} | {f:vzorec,v,s};
+   styl 1 tučně, 2 dvě desetinná místa, 3 obojí, 4 hlavička tabulky. */
+function xlsxSoubor(listy){
+  const X=t=>String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const sl=i=>i<26?String.fromCharCode(65+i):sl(Math.floor(i/26)-1)+sl(i%26);
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M='http://schemas.openxmlformats.org/', S=M+'spreadsheetml/2006/main', O=M+'officeDocument/2006/relationships', K=M+'package/2006/';
+  const bunka=(b,r,c)=>{
+    if(b==null||b==="")return ""; const o=typeof b==="object"?b:{v:b}, a=`r="${sl(c)}${r}"${o.s?` s="${o.s}"`:""}`;
+    if(o.f)return `<c ${a}><f>${X(o.f)}</f><v>${Number(o.v)||0}</v></c>`;
+    return typeof o.v==="number"?`<c ${a}><v>${o.v}</v></c>`:`<c ${a} t="inlineStr"><is><t xml:space="preserve">${X(o.v)}</t></is></c>`};
+  const list=L=>H+`<worksheet xmlns="${S}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${L.hlava}" topLeftCell="A${L.hlava+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${
+    L.sirky.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${
+    L.radky.map((r,i)=>`<row r="${i+1}">${r.map((b,c)=>bunka(b,i+1,c)).join("")}</row>`).join("")}</sheetData><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`
+    .replace("<sheetViews>",'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>');
+  const F=[["[Content_Types].xml",H+`<Types xmlns="${K}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${
+      listy.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels",H+`<Relationships xmlns="${K}relationships"><Relationship Id="rId1" Type="${O}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml",H+`<workbook xmlns="${S}" xmlns:r="${O}"><sheets>${listy.map((L,i)=>`<sheet name="${X(L.nazev)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ["xl/_rels/workbook.xml.rels",H+`<Relationships xmlns="${K}relationships">${listy.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${O}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${listy.length+1}" Type="${O}/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml",H+`<styleSheet xmlns="${S}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EDF3"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...listy.map((L,i)=>[`xl/worksheets/sheet${i+1}.xml`,list(L)])];
+  /* ZIP bez komprese */
+  const T=new Uint32Array(256).map((_,n)=>{for(let i=0;i<8;i++)n=n&1?0xEDB88320^(n>>>1):n>>>1; return n>>>0});
+  const crc=b=>{let c=0xFFFFFFFF; for(const x of b)c=T[(c^x)&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0};
+  const te=new TextEncoder(), casti=[], adr=[]; let pos=0;
+  const hlav=(sig,pole)=>{const u=new DataView(new ArrayBuffer(4+pole.reduce((a,[,n])=>a+n,0))); u.setUint32(0,sig,true); let o=4; for(const[v,n]of pole){n===2?u.setUint16(o,v,true):u.setUint32(o,v,true); o+=n} return new Uint8Array(u.buffer)};
+  const DEN=(47<<9)|(1<<5)|1;                                  // pevné datum 1. 1. 2027
+  for(const[jm,txt]of F){
+    const n=te.encode(jm), d=te.encode(txt), c=crc(d), spol=[[20,2],[0x0800,2],[0,2],[0,2],[DEN,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
+    const h=hlav(0x04034B50,spol); casti.push(h,n,d);
+    adr.push(hlav(0x02014B50,[[20,2],...spol,[0,2],[0,2],[0,2],[0,4],[pos,4]]),n); pos+=h.length+n.length+d.length;
+  }
+  const vel=adr.reduce((a,x)=>a+x.length,0);
+  casti.push(...adr,hlav(0x06054B50,[[0,2],[0,2],[F.length,2],[F.length,2],[vel,4],[pos,4],[0,2]]));
+  const out=new Uint8Array(casti.reduce((a,x)=>a+x.length,0)); let o=0; for(const x of casti){out.set(x,o);o+=x.length}
+  return out;
+}
+/* ---------- obsluha ---------- */
+/* Zaplacené a rozpracované objednávky, které ještě neodešly, i s díly, ze kterých jsou.
+   Seznam se uloží, protože odpisem prodejů soubor v cloudu zmizí. */
+function invNactiObj(radky){
+  const I=invRozdelana(), podle=new Map(); I.obj=I.obj||{};
+  for(const x of radky){const C=String(x.code||""); if(C){const g=podle.get(C); if(g)g.push(x); else podle.set(C,[x])}}
+  for(const[C,G]of podle){
+    const st=String(stavObjednavky(G[0])||"").trim(), o=I.obj[C];
+    if(G.some(jeStornoObj)){delete I.obj[C]; continue}
+    if(o){o.stav=st; if(/^vyřízena/i.test(st))o.s="pryc"; continue}
+    if(!/^(uhrazena|vyřizuje se|zabaleno|k vyzvednutí)$/i.test(st))continue;
+    /* Rozpad jako při odpisu. Už odepsanou objednávku by přeskočil, proto se klíč na chvíli schová. */
+    const odp=D.odpisy; let R; D.odpisy=odp.filter(x=>!x.startsWith(C+"|"));
+    try{R=kOdpisu(G)}finally{D.odpisy=odp}
+    const pol=R.obj.filter(x=>["ok","zboží","podle názvu","s výhradou"].includes(x.stav)), dil={};
+    for(const[id,q]of R.suma)if(q>0)dil[id]=q;
+    if(!pol.length||!Object.keys(dil).length)continue;
+    I.obj[C]={dat:pol[0].dat,nazev:pol.map(x=>(x.ks>1?x.ks+"× ":"")+x.nazev.replace(/ ⚠.*$/,"")).join(", "),stav:st,s:/^(zabaleno|k vyzvednutí)$/i.test(st)?"stoji":"lezi",
+      klice:pol.map(x=>C+"|"+x.kod),dil,odeps:null};
+  }
+  invOznacObj(); persist();
+}
+async function invZjistiProdeje(){
+  if(!cloudOk()){invProdeje={ok:false,text:"Kalkulačka tu není propojená s cloudem, prodeje zkontroluj v záložce Prodeje."};renderInv();return}
+  invProdeje={ok:false,text:"Zjišťuji…"}; renderInv();
+  try{
+    const r=await ghFetch(`https://api.github.com/repos/${D.cloud.repo}/contents/prodeje/aktualni.csv`);
+    if(!r.ok&&r.status!==404)throw new Error(r.status);
+    const txt=r.ok?zBase64((await r.json()).content).trim():"";
+    const radky=txt.split(/\r?\n/).length>1?ocistiSnimky(csvRozdel(txt)):[];
+    const hotove=["již odepsáno","před revizí","neomezené","duplicitní řádek","stornováno","jednorázový, neodečítá se","služba, neodečítá se","rozepsaná cena"];
+    const n=radky.length?kOdpisu(radky).obj.filter(o=>!hotove.includes(o.stav)).length:0;
+    invNactiObj(radky); invProdeje={ok:true,n};
+  }catch(e){invProdeje={ok:false,text:"Prodeje se nepodařilo stáhnout. Zkontroluj je v záložce Prodeje."}}
+  renderInv();
+}
+function invZalozka(id){const t=[...document.querySelectorAll(".tab")].find(x=>x.dataset.p===id); if(t)t.click()}
+function invKlik(e){
+  const t=e.target.closest("button"); if(!t)return;
+  if(t.dataset.invkrok){invKrok=Number(t.dataset.invkrok); renderInv(); window.scrollTo({top:0}); return}
+  if(t.dataset.invkat!==undefined){invKat=t.dataset.invkat; invSeznam(); return}
+  if(t.dataset.invobj){const o=D.inventura&&D.inventura.obj[t.dataset.invobj]; if(o){o.s=t.dataset.s; renderInv(); persist()} return}
+  const kar=t.closest("[data-invk]");
+  if(kar){
+    const k=najdiKomp(kar.dataset.invk), p=k&&invZalozPol(k); if(!p)return;
+    if(t.dataset.invm!==undefined){
+      /* Napsané číslo se přechodem na výrobce neztratí – připadne prvnímu z nich. */
+      p.vyr.push({p:t.dataset.invm,ks:!p.vyr.length&&p.n!=null?p.n:null});
+      invZaklad(k,p); persist(); const i=p.vyr.length-1;
+      invObnovKartu(k.id,t.dataset.invm?`[data-invvk="${i}"]`:`[data-invvp="${i}"]`); return}
+    if(t.dataset.invvx!==undefined){
+      p.vyr.splice(Number(t.dataset.invvx),1);
+      if(p.vyr.length)p.n=p.vyr.some(x=>x.ks!=null)?invSoucetVyr(p):null;
+      invZaklad(k,p); persist(); invObnovKartu(k.id); return}
+  }
+  switch(t.dataset.invakce){
+    case "zjisti": invZjistiProdeje(); break;
+    case "prodeje": invZalozka("p-prodej"); break;
+    case "pripravene": invZalozka("p-prip"); break;
+    case "zaskladnit": zobrazZaskladneni(); break;
+    case "zacit": {const I=invRozdelana(); I.od=new Date().toISOString(); I.stavK=($("#invStavK")||{}).value||invVychoziDen();} invKrok=2; renderInv(); persist(); window.scrollTo({top:0}); break;
+    case "zahodit": if(confirm("Zahodit rozdělanou inventuru? Sklad se nezmění, zmizí jen napsaná čísla.")){D.inventura=null; invProdeje=null; invKrok=1; renderInv(); persist()} break;
+    case "zapsat": if(confirm("Přepsat stav skladu podle inventury? Půjde to vrátit."))invProvedZapis(); break;
+    case "zpet": if(confirm("Vrátit sklad do stavu před inventurou? Prodeje odepsané potom zůstanou odepsané."))invVratit(); break;
+    case "novaInv": invKrok=1; invProdeje=null; renderInv(); break;
+    case "xlsx": invXlsx(); break;
+  }
+}
+function invPsani(e){
+  const t=e.target;
+  if(t.id==="invHledat"){invQ=t.value; invSeznam(); return}
+  const kar=t.closest("[data-invk]");
+  if(kar){
+    const k=najdiKomp(kar.dataset.invk), p=k&&invZalozPol(k); if(!p)return;
+    if(t.dataset.invn!==undefined)p.n=invCislo(t.value);
+    else if(t.dataset.inve!==undefined){p.ext=invCislo(t.value); p.extPri=Number(k.ksExt)||0; persist(); return}
+    else if(t.dataset.invvp!==undefined)p.vyr[Number(t.dataset.invvp)].p=t.value;
+    else if(t.dataset.invvk!==undefined){p.vyr[Number(t.dataset.invvk)].ks=invCislo(t.value); p.n=p.vyr.some(x=>x.ks!=null)?invSoucetVyr(p):null}
+    if(t.dataset.invvp===undefined)invZaklad(k,p);
+    invPoPsani(kar,k); return;
+  }
+  const tr=t.closest("[data-invu]"), S=invPosledni();
+  if(tr&&S){
+    const x=S.radky.find(y=>y.id===tr.dataset.invu); if(!x)return; const u=S.uc[x.id]=S.uc[x.id]||{ks:null,duvod:""};
+    if(t.dataset.invuk!==undefined)u.ks=invCislo(t.value); else u.duvod=t.value;
+    const z=invUcZmena(S,x), d=tr.querySelector("[data-invud]"); tr.classList.toggle("zm",z); d.disabled=!z; d.placeholder=z?"napiš důvod":"";
+    tr.querySelector("[data-invuh]").textContent=kc(invUcKs(S,x)*x.cena); invUcSoucet(); persist();
+  }
+}
+function invZmenaPole(e){
+  const t=e.target;
+  if(t.id==="invJen"){invJen=t.checked; invSeznam()}
+  if(t.id==="invStavK"&&D.inventura){D.inventura.stavK=t.value||invVychoziDen(); persist()}
+  if(t.name==="invNul"){invNul=t.value==="1"; renderInv()}
+  if(t.dataset.invzask){if(!invZaskNe)invZaskNe=new Set(); invZaskNe[t.checked?"delete":"add"](t.dataset.invzask)}
+}
+{const el=$("#p-inv"); $("#skInventura").onclick=()=>invZalozka("p-inv");
+  el.addEventListener("click",invKlik); el.addEventListener("input",invPsani); el.addEventListener("change",invZmenaPole);
+  /* Enter skočí na další díl. */
+  el.addEventListener("keydown",e=>{if(e.key!=="Enter"||e.target.dataset.invn===undefined)return; e.preventDefault();
+    const L=[...document.querySelectorAll("[data-invn]:not([readonly])")], i=L.indexOf(e.target); if(L[i+1]){L[i+1].focus();L[i+1].select()}});
+}
+/* Výrobci v okně Konkrétní modely – totéž mimo inventuru. */
+function mvRadek(x){return `<div class="invV"><input type="text" class="mvP" value="${esc(x?x.p:"")}" placeholder="výrobce a model"><input type="number" inputmode="numeric" min="0" class="mvK" value="${x&&x.ks!=null?x.ks:""}" placeholder="ks"><button class="icon-x mvX" aria-label="Odebrat výrobce">×</button></div>`}
+function mvSeznam(k){
+  if(!k.modelyInv)return [];
+  const m=new Map(); for(const x of modelyZNakupu(k.id,true))if(x.popis)m.set(x.popis,(m.get(x.popis)||0)+x.ks);
+  return [...m].map(([p,ks])=>({p,ks}));
+}
+function mvHtml(k){
+  const L=mvSeznam(k), vol=(Number(k.ks)||0)-(REZ.get(k.id)||0);
+  return `<h3 style="font-size:13.5px;margin:0 0 4px">Výrobci a kusy</h3>
+    <p class="hint" style="margin:0 0 8px">${L.length?`Podle tebe zapsaných kusů. Volných je teď ${vol}.`:`Teď se výrobci jen odhadují z nákupů. Když sem napíšeš, kolik kusů od koho leží volně (celkem ${vol}), platí tohle. Nové nákupy se připočítají samy.`}</p>
+    <div id="mvR">${L.map(mvRadek).join("")}</div>
+    <div class="invCh" style="margin-bottom:14px">${invZnameModely(k.id,L.map(x=>x.p)).map(m=>`<button class="mvPlus" data-m="${esc(m)}">+ ${esc(m.length>40?m.slice(0,39)+"…":m)}</button>`).join("")}<button class="mvPlus" data-m="">+ jiný výrobce</button></div>`;
+}
+const mvStav=()=>[...document.querySelectorAll("#mvR .invV")].map(r=>({p:r.querySelector(".mvP").value.trim(),ks:invCislo(r.querySelector(".mvK").value)}));
+$("#modal").addEventListener("click",e=>{
+  const p=e.target.closest(".mvPlus"), x=e.target.closest(".mvX");
+  if(p){$("#mvR").insertAdjacentHTML("beforeend",mvRadek({p:p.dataset.m,ks:null})); const r=$("#mvR").lastElementChild; r.querySelector(p.dataset.m?".mvK":".mvP").focus()}
+  if(x)x.closest(".invV").remove();
+});
 
 /* ================= ESSOX — párování splátkových plateb =================
    Vstup: výpis smluv z portálu Essox (CSV), výpis z účtu (CSV z Fia) a export
