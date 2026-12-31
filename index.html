@@ -9485,6 +9485,24 @@ function invNactiObj(radky){
   }
   invOznacObj(); if(JSON.stringify(I.obj)!==pred)persist();   // jen otevření záložky se do cloudu neukládá
 }
+/* v321: čekající objednávky se berou i z měsíčních souborů robota. Odpis totiž aktualni.csv
+   vyprázdní a dál do něj chodí jen objednávky změněné za poslední dva dny – kdo nejdřív
+   odepsal a pak otevřel Inventuru, neviděl by zaplacené objednávky a jejich díly by se
+   spočítaly jako volné. Novější aktualni.csv má přednost. Stav rozhodují jen řádky zboží:
+   po změně dopravy nebo platby zůstává v měsíci starý řádek s jiným stavem (20261602). */
+async function invArchiv(krome){
+  const ted=new Date(), out=[]; let ok=0;
+  for(let i=0;i<3;i++){
+    const m=new Date(ted.getFullYear(),ted.getMonth()-i,1), jm=m.getFullYear()+"-"+String(m.getMonth()+1).padStart(2,"0");
+    const r=await ghFetch(`https://api.github.com/repos/${D.cloud.repo}/contents/prodeje/mesice/${jm}.csv`);
+    if(r.status===404)continue;
+    if(!r.ok)throw new Error(r.status);
+    const txt=zBase64((await r.json()).content).trim(); ok++;
+    if(txt.split(/\r?\n/).length>1)out.push(...ocistiSnimky(csvRozdel(txt).filter(x=>!krome.has(String(x.code||""))&&!/^(shipping|billing)$/i.test(x.orderItemType||""))));
+  }
+  if(!ok)throw new Error("žádný měsíc");
+  return out;
+}
 async function invZjistiProdeje(){
   if(!cloudOk()){invProdeje={ok:false,text:"Kalkulačka tu není propojená s cloudem, prodeje zkontroluj v záložce Prodeje."};renderInv();return}
   invProdeje={ok:false,text:"Zjišťuji…"}; renderInv();
@@ -9495,7 +9513,9 @@ async function invZjistiProdeje(){
     const radky=txt.split(/\r?\n/).length>1?ocistiSnimky(csvRozdel(txt)):[];
     const hotove=["již odepsáno","před revizí","neomezené","duplicitní řádek","stornováno","jednorázový, neodečítá se","služba, neodečítá se","rozepsaná cena"];
     const n=radky.length?kOdpisu(radky).obj.filter(o=>!hotove.includes(o.stav)).length:0;
-    invNactiObj(radky); invProdeje={ok:true,n};
+    let ar; try{ar=await invArchiv(new Set(radky.map(x=>String(x.code||""))))}
+    catch(e){invNactiObj(radky); invProdeje={ok:false,text:"Nepodařilo se načíst čekající objednávky. Klikni za chvíli na Zjistit, bez nich nezačínej počítat."}; renderInv(); return}
+    invNactiObj([...radky,...ar]); invProdeje={ok:true,n};
   }catch(e){invProdeje={ok:false,text:"Prodeje se nepodařilo stáhnout. Zkontroluj je v záložce Prodeje."}}
   renderInv();
 }
