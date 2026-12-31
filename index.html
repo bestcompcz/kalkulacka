@@ -2246,7 +2246,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=320;
+const VERZE=321;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -7810,6 +7810,7 @@ function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clea
 $$(".tab").forEach(t=>t.onclick=()=>{
   $$(".tab").forEach(x=>x.setAttribute("aria-selected",x===t));
   $$(".panel").forEach(p=>p.hidden=p.id!==t.dataset.p);
+  if(t.dataset.p==="p-inv"&&!invBezi()){invProdeje=null;renderInv()}   // v321: příprava vždycky s čerstvým stavem
 });
 
 document.addEventListener("input",e=>{
@@ -9010,7 +9011,7 @@ document.addEventListener("click",e=>{
     const rows=[["Kategorie","Komponenta","Modely","V regálu podle kalkulačky","V postavených počítačích","Externí sklad","Napočítáno v regálu","Napočítáno externí","Poznámka"]];
     for(const{k,kat}of invDily()){
       const rez=REZ.get(k.id)||0, ks=Number(k.ks)||0, ext=Number(k.ksExt)||0; if(!ks&&!ext&&!rez)continue;
-      rows.push([kat,k.nazev,modelyProCenik(k).replace(/\n/g," · "),ks-rez+invDrzi(k.id),rez,ext,"","",""]);
+      rows.push([kat,k.nazev,modelyProCenik(k).replace(/\n/g," · "),ks-rez+invDrzi(k.id)-invChybi(k.id),rez,ext,"","",""]);
     }
     dl(`inventura-${dnes()}.csv`,csv(rows),"text/csv");toast(`Seznam na papír: ${rows.length-1} dílů`)}
   if(t.id==="expSur"){
@@ -9097,6 +9098,13 @@ function invDrzi(id,kdy){
   for(const o of Object.values(I.obj||{}))if(o.s==="lezi"&&o.odeps&&(!kdy||o.odeps<=kdy))n+=Number(o.dil[id])||0;
   return n;
 }
+/* v321: opačný případ. Počítač už stojí postavený nebo odešel, jeho díly tedy v regálu
+   nejsou, ale kalkulačka je teprve odepíše. Bez přičtení by se odečetly dvakrát. */
+function invChybi(id,kdy){
+  const I=D.inventura; let n=0; if(!I)return 0;
+  for(const o of Object.values(I.obj||{}))if(o.s!=="lezi"&&(!o.odeps||(kdy&&o.odeps>kdy)))n+=Number(o.dil[id])||0;
+  return n;
+}
 function invZalozPol(k){
   const I=D.inventura; if(!I)return null;
   return I.pol[k.id]||(I.pol[k.id]={n:null,ext:null,vyr:[]});
@@ -9109,7 +9117,7 @@ const invMaVyr=p=>!!p&&(p.vyr||[]).length>0;
 function invNovy(k,p){
   const ks=Number(k.ks)||0, ext=Number(k.ksExt)||0;
   const pohyb=p&&p.n!=null?ks-(Number(p.ksPri)||0):0;
-  return {ks:p&&p.n!=null?p.n+(Number(p.rezPri)||0)-invDrzi(k.id,p.kdy)+pohyb:ks,pohyb,
+  return {ks:p&&p.n!=null?p.n+(Number(p.rezPri)||0)-invDrzi(k.id,p.kdy)+invChybi(k.id,p.kdy)+pohyb:ks,pohyb,
     ext:p&&p.ext!=null?Math.max(0,p.ext+ext-(Number(p.extPri)||0)):ext};
 }
 /* Názvy, pod kterými se díl kupoval – na telefonu stačí ťuknout místo psaní. */
@@ -9177,6 +9185,8 @@ function renderInv(){
   el.innerHTML=invKrok===1?invPriprava():invKrok===2?invPocitani():invKrok===3?invZapis():invUcetni();
   if(invKrok===2)invSeznam();
   if(invKrok===4)invUcSoucet();
+  /* v321: příprava se zjistí sama, jakmile je záložka vidět. Čeká se až na propojený cloud. */
+  if(invKrok===1&&!invProdeje&&cloudOk()&&!$("#p-inv").hidden)invZjistiProdeje();
 }
 function invPriprava(){
   const zask=kZaskladneni(), pc=(D.pripravene||[]).length, posl=invPosledni(), P=invProdeje, I=D.inventura;
@@ -9189,7 +9199,7 @@ function invPriprava(){
     ${rad(P&&P.ok?P.n===0:null,P?(P.ok?(P.n?`<b>${P.n} prodaných položek ještě není odepsaných.</b> Odepiš je v Prodejích jako vždycky, tlačítkem Načíst prodeje z cloudu.`
         :"<b>Prodeje jsou odepsané.</b>"):esc(P.text)):"<b>Prodeje a objednávky:</b> zjisti, co ještě není odepsané a co čeká na stavbu.",
       `<button class="btn btn-sm" data-invakce="${P&&P.ok&&P.n?"prodeje":"zjisti"}">${P&&P.ok&&P.n?"Otevřít Prodeje":"Zjistit"}</button>`)}
-    ${ob.length?`<div class="invBod"><span>${ob.length}</span><div><b>Objednávky, které ještě neodešly.</b> Kde je počítač teď? Kalkulačka už má jeho díly odepsané, ale v regálu ještě můžou ležet.
+    ${ob.length?`<div class="invBod"><span>${ob.length}</span><div><b>Objednávky, které ještě neodešly.</b> Kde je počítač teď? Podle toho kalkulačka pozná, jestli jeho díly ještě leží v regálu.
         ${ob.map(([C,o])=>`<div class="invObj"><div><b>${esc(C)}</b> ${esc(o.nazev)}<small>${czDatum(o.dat)} · ${esc(o.stav)}</small></div>
           <div class="filtrRada" style="margin:0">${volba(C,o,"lezi","leží v dílech")}${volba(C,o,"stoji","postavený, stojí tady")}${volba(C,o,"pryc","už odešel")}</div></div>`).join("")}</div></div>`:""}
     ${rad(!zask.length,zask.length?`<b>${zask.length} ${zask.length===1?"dodaný díl ještě není":zask.length<5?"dodané díly ještě nejsou":"dodaných dílů ještě není"} ve skladu.</b> Přidej ${zask.length===1?"ho":"je"}.`
@@ -9247,7 +9257,7 @@ function invRozdilHtml(k,p){
   return d===0?`<span class="invR ok">sedí</span>`:`<span class="invR ${d>0?"plus":"minus"}">${d>0?"+":"−"}${Math.abs(d)}</span>`;
 }
 function invKarta(k){
-  const p=invP(k.id), rez=REZ.get(k.id)||0, drzi=invDrzi(k.id), vol=(Number(k.ks)||0)-rez+drzi, ext=Number(k.ksExt)||0;
+  const p=invP(k.id), rez=REZ.get(k.id)||0, drzi=invDrzi(k.id), vol=(Number(k.ks)||0)-rez+drzi-invChybi(k.id), ext=Number(k.ksExt)||0;
   const vyr=(p&&p.vyr)||[], ma=vyr.length>0;
   const zname=invZnameModely(k.id,vyr.map(x=>x.p)).slice(0,ma?3:4);
   return `<div class="card invK${invHotovo(p)?" hot":""}" data-invk="${esc(k.id)}">
@@ -9280,8 +9290,8 @@ function invZmeny(){
   for(const{k,kat}of invDily()){
     const p=invP(k.id), rez=REZ.get(k.id)||0, ks=Number(k.ks)||0, ext=Number(k.ksExt)||0;
     const poc=invHotovo(p), N=invNovy(k,p);
-    let po=N.ks; if(!poc&&invNul)po=rez-invDrzi(k.id);
-    out.push({k,kat,p,rez,drzi:invDrzi(k.id),poc,pohyb:N.pohyb,pred:ks,po,extPred:ext,extPo:N.ext});
+    let po=N.ks; if(!poc&&invNul)po=rez-invDrzi(k.id)+invChybi(k.id);
+    out.push({k,kat,p,rez,drzi:invDrzi(k.id),chybi:invChybi(k.id),poc,pohyb:N.pohyb,pred:ks,po,extPred:ext,extPo:N.ext});
   }
   return out;
 }
@@ -9303,7 +9313,7 @@ function invZapis(){
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-primary" data-invakce="zapsat">Zapsat do skladu</button>
       <button class="btn" data-invkrok="2">Zpátky k počítání</button></div></div>
     ${roz.length?`<div class="card tbl"><table><thead><tr><th>Díl</th><th>V regálu dřív</th><th>V regálu nově</th><th>Rozdíl</th><th>V počítačích</th><th>Externí</th></tr></thead><tbody>
-      ${roz.map(x=>{const a=x.pred-x.rez+x.drzi,b=x.po-x.rez+x.drzi,d=b-a;
+      ${roz.map(x=>{const a=x.pred-x.rez+x.drzi-x.chybi,b=x.po-x.rez+x.drzi-x.chybi,d=b-a;
         return `<tr><td>${esc(x.k.nazev)}<div class="muted" style="font-size:11px">${esc(x.kat)}${x.poc?"":" · nespočítáno"}${x.drzi?` · ${x.drzi} na objednávky`:""}${x.pohyb?` · od spočítání ${x.pohyb>0?"přibylo":"ubylo"} ${Math.abs(x.pohyb)}`:""}</div></td>
           <td class="r num">${a}</td><td class="r num" style="font-weight:700">${b}</td><td class="r num" style="color:${d<0?"var(--bad)":"var(--ok)"}">${d>0?"+":""}${d}</td>
           <td class="r num muted">${x.rez||"—"}</td><td class="r num">${x.extPo!==x.extPred?x.extPred+" → "+x.extPo:(x.extPred||"—")}</td></tr>`}).join("")}
@@ -9325,7 +9335,7 @@ function invProvedZapis(){
     if(x.poc||invNul)k.ks=x.po;
     if(x.extPo!==x.extPred)k.ksExt=x.extPo;
     if(x.poc)invUlozVyrobce(k,x.p.vyr);
-    const vol=Math.max(0,(x.poc||invNul?x.po:x.pred)-x.rez+x.drzi), ext=x.extPo;
+    const vol=Math.max(0,(x.poc||invNul?x.po:x.pred)-x.rez+x.drzi-x.chybi), ext=x.extPo;
     if(vol+ext>0)radky.push({id:k.id,kat:x.kat,nazev:k.nazev,vol,ext,cena:invCena(k,vol+ext),
       vyr:x.poc?((k.modelyInv&&k.modelyInv.L)||[]).map(v=>({p:v.p,ks:v.ks})):[],poc:x.poc||!!invNul});
   }
@@ -9457,7 +9467,7 @@ function xlsxSoubor(listy){
 /* Zaplacené a rozpracované objednávky, které ještě neodešly, i s díly, ze kterých jsou.
    Seznam se uloží, protože odpisem prodejů soubor v cloudu zmizí. */
 function invNactiObj(radky){
-  const I=invRozdelana(), podle=new Map(); I.obj=I.obj||{};
+  const I=invRozdelana(), podle=new Map(); I.obj=I.obj||{}; const pred=JSON.stringify(I.obj);
   for(const x of radky){const C=String(x.code||""); if(C){const g=podle.get(C); if(g)g.push(x); else podle.set(C,[x])}}
   for(const[C,G]of podle){
     const st=String(stavObjednavky(G[0])||"").trim(), o=I.obj[C];
@@ -9473,7 +9483,7 @@ function invNactiObj(radky){
     I.obj[C]={dat:pol[0].dat,nazev:pol.map(x=>(x.ks>1?x.ks+"× ":"")+x.nazev.replace(/ ⚠.*$/,"")).join(", "),stav:st,s:/^(zabaleno|k vyzvednutí)$/i.test(st)?"stoji":"lezi",
       klice:pol.map(x=>C+"|"+x.kod),dil,odeps:null};
   }
-  invOznacObj(); persist();
+  invOznacObj(); if(JSON.stringify(I.obj)!==pred)persist();   // jen otevření záložky se do cloudu neukládá
 }
 async function invZjistiProdeje(){
   if(!cloudOk()){invProdeje={ok:false,text:"Kalkulačka tu není propojená s cloudem, prodeje zkontroluj v záložce Prodeje."};renderInv();return}
@@ -9513,7 +9523,11 @@ function invKlik(e){
     case "prodeje": invZalozka("p-prodej"); break;
     case "pripravene": invZalozka("p-prip"); break;
     case "zaskladnit": zobrazZaskladneni(); break;
-    case "zacit": {const I=invRozdelana(); I.od=new Date().toISOString(); I.stavK=($("#invStavK")||{}).value||invVychoziDen();} invKrok=2; renderInv(); persist(); window.scrollTo({top:0}); break;
+    case "zacit": {
+      const P=invProdeje;
+      if(!invBezi()&&(!P||!P.ok||P.n)&&!confirm(P&&P.n?`${P.n} prodaných položek ještě není odepsaných ze skladu.\n\nKdyž je odepíšeš až po inventuře, odečtou se díly, které už v regálu nejsou, a sklad vyjde nižší. Lepší je dát Storno a nejdřív je odepsat v Prodejích.\n\nOpravdu začít počítat?`
+        :"Kalkulačka neví, jestli jsou všechny prodeje odepsané. Zkontroluj to v Prodejích.\n\nOpravdu začít počítat?"))break;
+      const I=invRozdelana(); I.od=new Date().toISOString(); I.stavK=($("#invStavK")||{}).value||invVychoziDen();} invKrok=2; renderInv(); persist(); window.scrollTo({top:0}); break;
     case "zahodit": if(confirm("Zahodit rozdělanou inventuru? Sklad se nezmění, zmizí jen napsaná čísla.")){D.inventura=null; invProdeje=null; invKrok=1; renderInv(); persist()} break;
     case "zapsat": if(confirm("Přepsat stav skladu podle inventury? Půjde to vrátit."))invProvedZapis(); break;
     case "zpet": if(confirm("Vrátit sklad do stavu před inventurou? Prodeje odepsané potom zůstanou odepsané."))invVratit(); break;
