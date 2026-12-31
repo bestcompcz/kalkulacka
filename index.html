@@ -2246,7 +2246,7 @@ function uklidDrzeni(){
    když mezitím uložilo jiné zařízení, GitHub změnu odmítne a nic se nepřepíše. */
 /* Číslo verze aplikace. Ukládá se do dat, aby starší kalkulačka poznala,
    že data uložila novější, a nepřepsala je zastaralým formátem. */
-const VERZE=321;
+const VERZE=322;
 const GH_TOKEN_KEY="bestcomp-gh-token";
 let cloudSha=null, cloudKdy=null, cloudZmena=false, cloudBezi=false;
 const ZARIZENI_KEY="bestcomp-zarizeni";
@@ -4328,6 +4328,8 @@ function renderOdpisStav(){
 }
 function provedOdpis(){
   const R=odpisCache; if(!R)return; odpisVim=new Set(); invProdeje={ok:true,n:0};
+  /* v322: odpis uprostřed inventury. Díly nové objednávky ještě leží v regálu, inventura o ní musí vědět. */
+  if(invBezi())try{invNactiObj(ocistiSnimky(csvRozdel($("#pdCsv").value)))}catch(e){}
   for(const[id,q]of R.suma){const k=najdiKomp(id); if(k)k.ks=(Number(k.ks)||0)-q}
   let maxDat=D.odpisyDo||"", n=0;
   for(const o of R.obj){
@@ -9070,7 +9072,7 @@ function dl(name,text,mime){
    u každé čekající objednávky řekne, jestli leží v dílech, stojí postavená, nebo odešla.
    Kus prodaný nebo naskladněný mezi napočítáním a zápisem se započítá sám: u každého
    čísla se pamatuje, kolik kusů měla kalkulačka ve chvíli, kdy se napsalo. */
-var invKrok, invKat, invQ, invJen, invProdeje, invNul, invZaskNe;
+var invKrok, invKat, invQ, invJen, invProdeje, invNul, invZaskNe, invData;
 const invCislo=x=>x==null||x===""?null:Math.max(0,Math.round(Number(x)||0));
 function invDily(){
   const out=[];
@@ -9113,11 +9115,21 @@ function invZalozPol(k){
 function invZaklad(k,p){p.ksPri=Number(k.ks)||0;p.rezPri=REZ.get(k.id)||0;p.kdy=new Date().toISOString()}
 function invSoucetVyr(p){return (p.vyr||[]).reduce((a,x)=>a+(Number(x.ks)||0),0)}
 const invMaVyr=p=>!!p&&(p.vyr||[]).length>0;
+/* v322: počítač přidaný nebo smazaný v Připraveno až po spočítání. Buď se jen opravil seznam
+   (regál se nehnul, platí dnešní stav), nebo se opravdu stavělo či rozebíralo (platí stav
+   z počítání). Kalkulačka to nepozná, zeptá se v zápisu. Smazaný prodaný počítač, jehož prodej
+   se po spočítání i odepsal, už je v pohybu a podruhé se neubírá. */
+function invRez(k,p,pohyb){
+  const pri=Number(p.rezPri)||0, ted=REZ.get(k.id)||0;
+  if(pri===ted||(D.inventura&&D.inventura.rezFyz))return pri;
+  return pri>ted?ted+Math.min(pri-ted,Math.max(0,-pohyb)):ted;
+}
+const invRezJinak=()=>invDily().filter(({k})=>{const p=invP(k.id); return invHotovo(p)&&(Number(p.rezPri)||0)!==(REZ.get(k.id)||0)}).map(x=>x.k);
 /* Nový stav skladu podle napočítaného. */
 function invNovy(k,p){
   const ks=Number(k.ks)||0, ext=Number(k.ksExt)||0;
   const pohyb=p&&p.n!=null?ks-(Number(p.ksPri)||0):0;
-  return {ks:p&&p.n!=null?p.n+(Number(p.rezPri)||0)-invDrzi(k.id,p.kdy)+invChybi(k.id,p.kdy)+pohyb:ks,pohyb,
+  return {ks:p&&p.n!=null?p.n+invRez(k,p,pohyb)-invDrzi(k.id,p.kdy)+invChybi(k.id,p.kdy)+pohyb:ks,pohyb,
     ext:p&&p.ext!=null?Math.max(0,p.ext+ext-(Number(p.extPri)||0)):ext};
 }
 /* Názvy, pod kterými se díl kupoval – na telefonu stačí ťuknout místo psaní. */
@@ -9171,10 +9183,19 @@ function invPocitace(){
 const invPosledni=()=>{const L=D.inventury||[]; return L.length?L[L.length-1]:null};
 const invCas=x=>x?new Date(x).toLocaleString("cs-CZ",{day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
 
+/* v322: objednávka „stojí tady“ nebo „odešla“ a stejný počítač (sestava i skříň) je i v Připraveno. */
+function invTotez(o){
+  if(o.s==="lezi")return 0;
+  const skr=x=>(D.komponenty["Skříň"]||[]).some(k=>k.id===x), jeho=new Set(Object.keys(o.dil).filter(skr));
+  const ses=new Set(o.klice.map(x=>(najdiSestavu(x.split("|")[1])||{}).id).filter(Boolean));
+  return (D.pripravene||[]).filter(pc=>ses.has(pc.sest)&&[...pripravenyRozpis(pc)].some(([i])=>jeho.has(i))).length;
+}
 /* ---------- vykreslení ---------- */
 function renderInv(){
   const el=$("#invObsah"); if(!el)return;
   if(!Array.isArray(D.inventury))D.inventury=[];
+  /* v322: po „z cloudu“ nesmí zůstat krok a stav prodejů z dřívějších dat. */
+  if(invData!==D){invData=D; invKrok=null; invProdeje=null; invNul=false; invZaskNe=null}
   REZ=rezervace(); invOznacObj();
   if(!invKrok)invKrok=invBezi()?2:(invPosledni()?4:1);
   if((invKrok===2||invKrok===3)&&!invBezi())invKrok=1;
@@ -9201,7 +9222,7 @@ function invPriprava(){
       `<button class="btn btn-sm" data-invakce="${P&&P.ok&&P.n?"prodeje":"zjisti"}">${P&&P.ok&&P.n?"Otevřít Prodeje":"Zjistit"}</button>`)}
     ${ob.length?`<div class="invBod"><span>${ob.length}</span><div><b>Objednávky, které ještě neodešly.</b> Kde je počítač teď? Podle toho kalkulačka pozná, jestli jeho díly ještě leží v regálu.
         ${ob.map(([C,o])=>`<div class="invObj"><div><b>${esc(C)}</b> ${esc(o.nazev)}<small>${czDatum(o.dat)} · ${esc(o.stav)}</small></div>
-          <div class="filtrRada" style="margin:0">${volba(C,o,"lezi","leží v dílech")}${volba(C,o,"stoji","postavený, stojí tady")}${volba(C,o,"pryc","už odešel")}</div></div>`).join("")}</div></div>`:""}
+          <div class="filtrRada" style="margin:0">${volba(C,o,"lezi","leží v dílech")}${volba(C,o,"stoji","postavený, stojí tady")}${volba(C,o,"pryc","už odešel")}</div>${invTotez(o)?`<p class="hint" style="margin:6px 0 0;color:var(--bad)">Stejný počítač máš i v Připraveno (${invTotez(o)}×). Jestli je to tentýž kus, smaž ho tam, jinak se počítá dvakrát.</p>`:""}</div>`).join("")}</div></div>`:""}
     ${rad(!zask.length,zask.length?`<b>${zask.length} ${zask.length===1?"dodaný díl ještě není":zask.length<5?"dodané díly ještě nejsou":"dodaných dílů ještě není"} ve skladu.</b> Přidej ${zask.length===1?"ho":"je"}.`
         :"<b>Všechny dodávky jsou ve skladu.</b>",zask.length?`<button class="btn btn-sm" data-invakce="zaskladnit">Ukázat</button>`:"")}
     ${rad(null,`<b>Připravené počítače: ${pc}.</b> Zkontroluj, že jich hotových na prodej stojí přesně tolik.`,
@@ -9298,7 +9319,7 @@ function invZmeny(){
 /* Dodané, ale nepřidané do skladu, a přitom napočítané: v regálu už jsou zahrnuté. */
 function invZaskl(){return kZaskladneni().filter(x=>{const p=invP(x.k.id); return p&&(x.ext?p.ext!=null:p.n!=null)})}
 function invZapis(){
-  const zask=invZaskl(); if(!invZaskNe)invZaskNe=new Set();
+  const zask=invZaskl(), rezJ=invRezJinak(); if(!invZaskNe)invZaskNe=new Set();
   const Z=invZmeny(), ne=Z.filter(x=>!x.poc), roz=Z.filter(x=>x.po!==x.pred||x.extPo!==x.extPred);
   const zmin=ne.filter(x=>x.pred-x.rez<0).length;
   return `<div class="card" style="padding:14px;margin-bottom:12px">
@@ -9306,8 +9327,11 @@ function invZapis(){
     <p style="margin:0 0 8px;font-size:13.5px">Spočítáno <b>${Z.length-ne.length} z ${Z.length}</b> dílů, jinak než v kalkulačce je <b>${roz.length}</b>.</p>
     ${ne.length?`<div class="invBod ne"><span>!</span><div><b>${ne.length} ${ne.length===1?"díl není spočítaný":ne.length<5?"díly nejsou spočítané":"dílů není spočítaných"}.</b>
         ${zmin?`Z toho ${zmin} má v kalkulačce volných kusů v mínusu.`:""}
-        <label class="row" style="gap:6px;margin-top:6px;cursor:pointer"><input type="radio" name="invNul" value="0" ${invNul?"":"checked"} style="width:auto"> nechat, jak jsou</label>
-        <label class="row" style="gap:6px;margin-top:4px;cursor:pointer"><input type="radio" name="invNul" value="1" ${invNul?"checked":""} style="width:auto"> nemám je, zapsat 0 volných</label></div></div>`:""}
+        <label class="row" style="gap:6px;margin-top:6px;cursor:pointer;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="invNul" value="0" ${invNul?"":"checked"} style="width:auto;flex:none;margin-top:3px"> nechat, jak jsou</label>
+        <label class="row" style="gap:6px;margin-top:4px;cursor:pointer;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="invNul" value="1" ${invNul?"checked":""} style="width:auto;flex:none;margin-top:3px"> nemám je, zapsat 0 volných</label></div></div>`:""}
+    ${rezJ.length?`<div class="invBod ne"><span>!</span><div><b>Od počítání se změnil seznam v Připraveno.</b> Týká se to ${rezJ.length} ${rezJ.length===1?"dílu":"dílů"}: ${esc(rezJ.slice(0,4).map(k=>k.nazev).join(", "))}${rezJ.length>4?"…":""}
+        <label class="row" style="gap:6px;margin-top:6px;cursor:pointer;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="invRez" value="0" ${D.inventura.rezFyz?"":"checked"} style="width:auto;flex:none;margin-top:3px"> jen jsem opravil seznam, regál zůstal, jak jsem ho spočítal</label>
+        <label class="row" style="gap:6px;margin-top:4px;cursor:pointer;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="invRez" value="1" ${D.inventura.rezFyz?"checked":""} style="width:auto;flex:none;margin-top:3px"> počítač jsem postavil nebo rozebral až po spočítání</label></div></div>`:""}
     ${zask.length?`<div class="invBod ne"><span>!</span><div><b>Dodané, ale ještě nepřidané do skladu.</b> Nech zaškrtnuté, co už máš v napočítaných kusech. Podruhé se to pak nepřičte.
         ${zask.map(x=>{const id=x.k.id+(x.ext?"|ext":""); return `<label class="row" style="gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" data-invzask="${esc(id)}" ${invZaskNe.has(id)?"":"checked"} style="width:auto"> ${esc(x.k.nazev)} ${x.pridat} ks${x.ext?" (externí sklad)":""}</label>`}).join("")}</div></div>`:""}
     <div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-primary" data-invakce="zapsat">Zapsat do skladu</button>
@@ -9581,6 +9605,7 @@ function invZmenaPole(e){
   if(t.id==="invJen"){invJen=t.checked; invSeznam()}
   if(t.id==="invStavK"&&D.inventura){D.inventura.stavK=t.value||invVychoziDen(); persist()}
   if(t.name==="invNul"){invNul=t.value==="1"; renderInv()}
+  if(t.name==="invRez"&&D.inventura){D.inventura.rezFyz=t.value==="1"; persist(); renderInv()}
   if(t.dataset.invzask){if(!invZaskNe)invZaskNe=new Set(); invZaskNe[t.checked?"delete":"add"](t.dataset.invzask)}
 }
 {const el=$("#p-inv"); $("#skInventura").onclick=()=>invZalozka("p-inv");
